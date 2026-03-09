@@ -1,4 +1,7 @@
 import logging
+import traceback
+import threading
+from flask import Flask
 from telegram import Update, BotCommand
 from telegram.ext import (
     Application,
@@ -7,6 +10,7 @@ from telegram.ext import (
     ConversationHandler,
     MessageHandler,
     filters,
+    ContextTypes,
 )
 from bot.config import TELEGRAM_BOT_TOKEN
 from bot.handlers.start import start_handler, help_handler, about_handler, disclaimer_handler
@@ -74,7 +78,39 @@ async def post_shutdown(app: Application):
         logger.info("Scheduler shut down.")
 
 
+async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
+    logger.error("Unhandled exception:", exc_info=context.error)
+    tb = "".join(traceback.format_exception(type(context.error), context.error, context.error.__traceback__))
+    logger.error(tb)
+    if isinstance(update, Update) and update.effective_message:
+        try:
+            await update.effective_message.reply_text(
+                "⚠️ Something went wrong processing your request. Please try again.",
+            )
+        except Exception:
+            pass
+
+
+def run_health_server():
+    server = Flask(__name__)
+
+    @server.route("/")
+    def health():
+        return "CryptoNaija AlertBot is running.", 200
+
+    @server.route("/health")
+    def ping():
+        return "OK", 200
+
+    log = logging.getLogger("werkzeug")
+    log.setLevel(logging.ERROR)
+    server.run(host="0.0.0.0", port=5000, use_reloader=False)
+
+
 def main():
+    health_thread = threading.Thread(target=run_health_server, daemon=True)
+    health_thread.start()
+
     if not TELEGRAM_BOT_TOKEN:
         logger.error("TELEGRAM_BOT_TOKEN is not set!")
         return
@@ -125,6 +161,7 @@ def main():
     app.add_handler(add_investment_conv)
 
     app.add_handler(CallbackQueryHandler(button_router))
+    app.add_error_handler(error_handler)
 
     logger.info("CryptoNaija AlertBot is starting...")
     app.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=True)
