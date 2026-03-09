@@ -1,0 +1,11 @@
+{
+    "crypto_keywords": {
+        "bullish": ["bull run", "breakout", "surge", "rally", "adoption", "institutional", "etf approved", "halving", "accumulation", "moon"],
+        "bearish": ["crash", "dump", "ban", "hack", "fraud", "sec lawsuit", "bear market", "sell-off", "capitulation", "exploit"]
+    },
+    "stock_keywords": {
+        "bullish": ["dividend", "profit", "growth", "expansion", "acquisition", "revenue up", "earnings beat", "upgrade", "buy rating"],
+        "bearish": ["loss", "debt", "fine", "sanction", "downgrade", "earnings miss", "layoff", "fraud", "lawsuit", "sell rating"]
+    },
+    "last_updated": "2025-01-01T00:00:00"
+}

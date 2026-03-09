@@ -1,0 +1,13 @@
+python-telegram-bot==20.7
+nltk
+scikit-learn
+pandas
+matplotlib
+seaborn
+requests
+flask
+apscheduler
+numpy
+yfinance
+textblob
+python-dotenv

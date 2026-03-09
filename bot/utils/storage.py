@@ -1,0 +1,87 @@
+import json
+import os
+from datetime import datetime
+from bot.config import DB_FILE, INVESTMENTS_FILE
+
+
+def load_json(filepath: str) -> dict:
+    if not os.path.exists(filepath):
+        return {}
+    with open(filepath, "r") as f:
+        try:
+            return json.load(f)
+        except json.JSONDecodeError:
+            return {}
+
+
+def save_json(filepath: str, data: dict):
+    os.makedirs(os.path.dirname(filepath), exist_ok=True)
+    with open(filepath, "w") as f:
+        json.dump(data, f, indent=2, default=str)
+
+
+def get_user(user_id: int) -> dict:
+    users = load_json(DB_FILE)
+    uid = str(user_id)
+    if uid not in users:
+        users[uid] = {
+            "user_id": user_id,
+            "alerts_enabled": True,
+            "crypto_alerts": True,
+            "stock_alerts": True,
+            "sentiment_alerts": True,
+            "technical_alerts": True,
+            "ml_alerts": True,
+            "joined": datetime.utcnow().isoformat(),
+            "last_update": None,
+        }
+        save_json(DB_FILE, users)
+    return users[uid]
+
+
+def update_user(user_id: int, updates: dict):
+    users = load_json(DB_FILE)
+    uid = str(user_id)
+    if uid not in users:
+        get_user(user_id)
+        users = load_json(DB_FILE)
+    users[uid].update(updates)
+    save_json(DB_FILE, users)
+
+
+def get_all_users() -> dict:
+    return load_json(DB_FILE)
+
+
+def get_investments(user_id: int) -> list:
+    data = load_json(INVESTMENTS_FILE)
+    return data.get(str(user_id), [])
+
+
+def add_investment(user_id: int, symbol: str, asset_type: str, quantity: float, buy_price: float):
+    data = load_json(INVESTMENTS_FILE)
+    uid = str(user_id)
+    if uid not in data:
+        data[uid] = []
+    data[uid].append({
+        "symbol": symbol.upper(),
+        "asset_type": asset_type,
+        "quantity": quantity,
+        "buy_price": buy_price,
+        "added_at": datetime.utcnow().isoformat(),
+    })
+    save_json(INVESTMENTS_FILE, data)
+
+
+def remove_investment(user_id: int, index: int) -> bool:
+    data = load_json(INVESTMENTS_FILE)
+    uid = str(user_id)
+    if uid in data and 0 <= index < len(data[uid]):
+        data[uid].pop(index)
+        save_json(INVESTMENTS_FILE, data)
+        return True
+    return False
+
+
+def update_last_ping(user_id: int):
+    update_user(user_id, {"last_update": datetime.utcnow().isoformat()})
