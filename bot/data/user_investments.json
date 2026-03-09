@@ -1,1 +1,52 @@
-{}
+{
+  "6264500977": [
+    {
+      "symbol": "WAPCO",
+      "asset_type": "stock",
+      "quantity": 180.0,
+      "buy_price": 208.51,
+      "coin_id": "",
+      "added_at": "2026-03-09T23:09:51.566742"
+    },
+    {
+      "symbol": "STERLINGNG",
+      "asset_type": "stock",
+      "quantity": 5000.0,
+      "buy_price": 8.66,
+      "coin_id": "",
+      "added_at": "2026-03-09T23:11:07.003289"
+    },
+    {
+      "symbol": "FIDSON",
+      "asset_type": "stock",
+      "quantity": 450.0,
+      "buy_price": 91.57,
+      "coin_id": "",
+      "added_at": "2026-03-09T23:12:03.519667"
+    },
+    {
+      "symbol": "ZKC",
+      "asset_type": "crypto",
+      "quantity": 4347.88,
+      "buy_price": 0.167,
+      "coin_id": "boundless",
+      "added_at": "2026-03-09T23:14:04.291787"
+    },
+    {
+      "symbol": "SOL",
+      "asset_type": "crypto",
+      "quantity": 1.3276,
+      "buy_price": 123.97,
+      "coin_id": "solana",
+      "added_at": "2026-03-09T23:16:49.731046"
+    },
+    {
+      "symbol": "ICP",
+      "asset_type": "crypto",
+      "quantity": 11.6778,
+      "buy_price": 4.87,
+      "coin_id": "internet-computer",
+      "added_at": "2026-03-09T23:20:28.367430"
+    }
+  ]
+}

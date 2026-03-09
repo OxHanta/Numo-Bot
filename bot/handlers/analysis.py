@@ -1,7 +1,7 @@
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 from bot.utils.technical_analysis import full_technical_analysis
-from bot.utils.market_data import fetch_price_history, lookup_any_symbol, fetch_ngx_price_list
+from bot.utils.market_data import fetch_price_history, fetch_price_history_coingecko, lookup_any_symbol, fetch_ngx_price_list
 from bot.models.ml_model import predict_trend
 from bot.config import CRYPTO_SYMBOLS, NIGERIA_STOCKS
 
@@ -25,7 +25,10 @@ def resolve_symbol(raw: str) -> str:
 def fetch_prices_for_symbol(symbol: str) -> list:
     if symbol.endswith(".NGX"):
         return []
-    return fetch_price_history(symbol, period="6mo")
+    prices = fetch_price_history(symbol, period="6mo")
+    if len(prices) < 30:
+        prices = fetch_price_history_coingecko(symbol, days=90)
+    return prices
 
 
 def build_ta_text(result: dict) -> str:
@@ -90,9 +93,9 @@ async def ta_command_handler(update: Update, context: ContextTypes.DEFAULT_TYPE)
     prices = fetch_prices_for_symbol(symbol)
     if not prices:
         await update.message.reply_text(
-            f"⚠️ Not enough historical data for `{raw}`.\n"
-            "NGX stocks may not have sufficient OHLCV data on Yahoo Finance for technical analysis.\n"
-            "Try a crypto symbol like BTC, ETH, or an international stock.",
+            f"⚠️ Could not retrieve price history for `{raw}`.\n\n"
+            "This may be an NGX stock (no OHLCV history available) or an unknown symbol.\n\n"
+            "Try: BTC, ETH, ZKC, AAPL, TSLA or any CoinGecko-listed token.",
             parse_mode="Markdown",
         )
         return
@@ -105,8 +108,8 @@ async def ml_command_handler(update: Update, context: ContextTypes.DEFAULT_TYPE)
     args = context.args
     if not args:
         await update.message.reply_text(
-            "Usage: `/predict SYMBOL`\n\nExamples: BTC, ETH, AAPL, TSLA, BTC-USD\n\n"
-            "_Works with any Yahoo Finance ticker with sufficient price history._",
+            "Usage: `/predict SYMBOL`\n\nExamples: BTC, ETH, ZKC, AAPL, TSLA, PEPE\n\n"
+            "_Works with any Yahoo Finance ticker or any token listed on CoinGecko._",
             parse_mode="Markdown",
         )
         return
@@ -118,8 +121,10 @@ async def ml_command_handler(update: Update, context: ContextTypes.DEFAULT_TYPE)
     prices = fetch_prices_for_symbol(symbol)
     if not prices:
         await update.message.reply_text(
-            f"⚠️ Not enough historical data for `{raw}` to run ML prediction.\n"
-            "Try a crypto symbol like BTC, ETH, or an international stock.",
+            f"⚠️ Could not retrieve price history for `{raw}`.\n\n"
+            "This symbol may not be supported by Yahoo Finance or CoinGecko, "
+            "or it may be an NGX stock (ML prediction requires price history not available for NGX).\n\n"
+            "Try: BTC, ETH, ZKC, AAPL, TSLA or any CoinGecko-listed token.",
             parse_mode="Markdown",
         )
         return

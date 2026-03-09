@@ -9,6 +9,7 @@ NGX_HEADERS = {
 }
 COINGECKO_SEARCH = "https://api.coingecko.com/api/v3/search?query={}"
 COINGECKO_PRICE = "https://api.coingecko.com/api/v3/simple/price?ids={}&vs_currencies=usd,ngn"
+COINGECKO_CHART = "https://api.coingecko.com/api/v3/coins/{}/market_chart?vs_currency=usd&days={}"
 
 _ngx_cache = {}
 
@@ -74,6 +75,28 @@ def lookup_coingecko(symbol: str) -> dict:
         }
     except Exception:
         return {}
+
+
+def fetch_price_history_coingecko(symbol: str, days: int = 90) -> list:
+    sym = symbol.upper().replace("-USD", "")
+    try:
+        r = requests.get(COINGECKO_SEARCH.format(sym), timeout=10)
+        r.raise_for_status()
+        coins = r.json().get("coins", [])
+        if not coins:
+            return []
+        exact = [c for c in coins if c["symbol"].upper() == sym]
+        candidate = exact[0] if exact else coins[0]
+        coin_id = candidate["id"]
+
+        chart_r = requests.get(COINGECKO_CHART.format(coin_id, days), timeout=15)
+        chart_r.raise_for_status()
+        prices = chart_r.json().get("prices", [])
+        if not prices:
+            return []
+        return [p[1] for p in prices]
+    except Exception:
+        return []
 
 
 def fetch_price_history(symbol: str, period: str = "3mo", interval: str = "1d") -> list:
