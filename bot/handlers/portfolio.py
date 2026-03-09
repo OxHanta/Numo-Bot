@@ -1,9 +1,99 @@
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.ext import ContextTypes, ConversationHandler, CommandHandler, MessageHandler, filters
+from telegram.ext import ContextTypes, ConversationHandler
 from bot.utils.storage import get_investments, add_investment, remove_investment
-from bot.utils.market_data import fetch_current_price
+from bot.utils.market_data import (
+    lookup_any_symbol,
+    fetch_ngx_price_list,
+    lookup_coingecko,
+)
 
-AWAIT_SYMBOL, AWAIT_TYPE, AWAIT_QTY, AWAIT_PRICE = range(4)
+AWAIT_TYPE, AWAIT_SYMBOL, AWAIT_QTY, AWAIT_PRICE = range(4)
+
+TYPE_KEYBOARD = InlineKeyboardMarkup([
+    [
+        InlineKeyboardButton("₿ Crypto / Token", callback_data="inv_type_crypto"),
+        InlineKeyboardButton("🇳🇬 NGX Stock", callback_data="inv_type_stock"),
+    ],
+    [InlineKeyboardButton("🌍 Global Stock / ETF", callback_data="inv_type_global")],
+    [InlineKeyboardButton("❌ Cancel", callback_data="inv_cancel")],
+])
+
+TYPE_HINTS = {
+    "crypto": (
+        "₿ *Crypto / Token*\n\n"
+        "Enter the token symbol:\n"
+        "Examples: `BTC`, `ETH`, `OPN`, `PEPE`, `SOL`, `DOGE`\n\n"
+        "_Supports all coins on CoinGecko (Binance, DEXes, etc.)_"
+    ),
+    "stock": (
+        "🇳🇬 *NGX Stock*\n\n"
+        "Enter the NGX stock symbol:\n"
+        "Examples: `DANGCEM`, `GTCO`, `ZENITHBANK`, `MTNN`, `SEPLAT`, `NESTLE`\n\n"
+        "_Supports all 337+ stocks listed on the Nigeria Stock Exchange._"
+    ),
+    "global": (
+        "🌍 *Global Stock / ETF*\n\n"
+        "Enter the Yahoo Finance ticker:\n"
+        "Examples: `AAPL`, `TSLA`, `NVDA`, `AMZN`, `SPY`, `QQQ`\n\n"
+        "_Supports any stock or ETF listed on Yahoo Finance._"
+    ),
+}
+
+
+async def validate_symbol(symbol: str, asset_type: str) -> dict:
+    sym = symbol.upper().strip()
+    if asset_type == "stock":
+        prices = fetch_ngx_price_list()
+        if sym in prices:
+            return {
+                "valid": True,
+                "symbol": sym,
+                "price": prices[sym],
+                "display": f"₦{prices[sym]:,.2f}",
+                "name": sym,
+                "currency": "NGN",
+            }
+        return {"valid": False, "error": f"`{sym}` not found on NGX. Check the symbol and try again.\nBrowse NGX stocks at ngxgroup.com"}
+
+    if asset_type == "crypto":
+        cg = lookup_coingecko(sym)
+        if cg and cg.get("price"):
+            return {
+                "valid": True,
+                "symbol": cg["symbol"],
+                "name": cg["name"],
+                "coin_id": cg.get("coin_id", ""),
+                "price": cg["price"],
+                "display": cg["display_price"],
+                "currency": "USD",
+            }
+        yf_result = lookup_any_symbol(sym + "-USD")
+        if yf_result.get("price"):
+            return {
+                "valid": True,
+                "symbol": sym,
+                "name": sym,
+                "price": yf_result["price"],
+                "display": yf_result.get("display_price", f"${yf_result['price']}"),
+                "currency": "USD",
+            }
+        return {"valid": False, "error": f"`{sym}` not found. Make sure you entered the correct ticker symbol (e.g. BTC, OPN, PEPE)."}
+
+    if asset_type == "global":
+        for ticker in [sym, sym + ".L", sym + ".NS"]:
+            result = lookup_any_symbol(ticker)
+            if result.get("price"):
+                return {
+                    "valid": True,
+                    "symbol": ticker,
+                    "name": ticker,
+                    "price": result["price"],
+                    "display": result.get("display_price", f"${result['price']}"),
+                    "currency": "USD",
+                }
+        return {"valid": False, "error": f"`{sym}` not found on Yahoo Finance. Try the full ticker (e.g. AAPL, TSLA, NVDA)."}
+
+    return {"valid": False, "error": "Unknown asset type."}
 
 
 def format_portfolio(investments: list) -> str:
@@ -14,31 +104,50 @@ def format_portfolio(investments: list) -> str:
         )
 
     lines = ["💼 *Your Portfolio*\n"]
-    total_invested = 0
-    total_current = 0
+    total_invested_usd = 0.0
+    total_current_usd = 0.0
 
     for i, inv in enumerate(investments):
         symbol = inv["symbol"]
         qty = inv["quantity"]
         buy_price = inv["buy_price"]
         asset_type = inv.get("asset_type", "crypto")
+        coin_id = inv.get("coin_id", "")
 
-        if asset_type == "crypto":
-            lookup = symbol + "-USD"
+        if asset_type == "stock":
+            current_data = lookup_any_symbol(symbol)
+            currency = "₦"
+            is_ngn = True
+        elif asset_type == "crypto":
+            if coin_id:
+                from bot.utils.market_data import COINGECKO_PRICE
+                import requests
+                try:
+                    r = requests.get(COINGECKO_PRICE.format(coin_id), timeout=8)
+                    pdata = r.json().get(coin_id, {})
+                    usd = pdata.get("usd")
+                    current_data = {"price": float(usd)} if usd else {}
+                except Exception:
+                    current_data = lookup_any_symbol(symbol + "-USD")
+            else:
+                current_data = lookup_any_symbol(symbol + "-USD")
+            currency = "$"
+            is_ngn = False
         else:
-            lookup = symbol + ".LG"
+            current_data = lookup_any_symbol(symbol)
+            currency = "$"
+            is_ngn = False
 
-        current_data = fetch_current_price(lookup)
         current_price = current_data.get("price")
-
         invested = qty * buy_price
-        total_invested += invested
 
-        currency = "$" if asset_type == "crypto" else "₦"
+        if not is_ngn:
+            total_invested_usd += invested
 
         if current_price:
             current_val = qty * current_price
-            total_current += current_val
+            if not is_ngn:
+                total_current_usd += current_val
             pnl = current_val - invested
             pnl_pct = (pnl / invested) * 100 if invested else 0
             pnl_emoji = "🟢" if pnl >= 0 else "🔴"
@@ -47,24 +156,24 @@ def format_portfolio(investments: list) -> str:
                 f"{i+1}. *{symbol}* ({asset_type.upper()})\n"
                 f"   Qty: {qty} | Buy: {currency}{buy_price:,.4f}\n"
                 f"   Current: {currency}{current_price:,.4f}\n"
-                f"   P/L: {pnl_emoji} {sign}{currency}{pnl:,.2f} ({sign}{pnl_pct:.1f}%)"
+                f"   P/L: {pnl_emoji} {sign}{currency}{pnl:,.4f} ({sign}{pnl_pct:.1f}%)"
             )
         else:
-            invested_display = f"{currency}{invested:,.2f}"
             lines.append(
                 f"{i+1}. *{symbol}* ({asset_type.upper()})\n"
                 f"   Qty: {qty} | Buy: {currency}{buy_price:,.4f}\n"
                 f"   Current price: unavailable\n"
-                f"   Invested: {invested_display}"
+                f"   Invested: {currency}{invested:,.4f}"
             )
 
-    lines.append(f"\n*Total Invested:* ${total_invested:,.2f}")
-    if total_current:
-        total_pnl = total_current - total_invested
-        total_pnl_pct = (total_pnl / total_invested) * 100 if total_invested else 0
+    if total_invested_usd:
+        lines.append(f"\n*Total Crypto/Global Invested:* ${total_invested_usd:,.2f}")
+    if total_current_usd:
+        total_pnl = total_current_usd - total_invested_usd
+        total_pnl_pct = (total_pnl / total_invested_usd) * 100 if total_invested_usd else 0
         sign = "+" if total_pnl >= 0 else ""
         emoji = "🟢" if total_pnl >= 0 else "🔴"
-        lines.append(f"*Portfolio Value:* ${total_current:,.2f}")
+        lines.append(f"*Current Value:* ${total_current_usd:,.2f}")
         lines.append(f"*Total P/L:* {emoji} {sign}${total_pnl:,.2f} ({sign}{total_pnl_pct:.1f}%)")
 
     return "\n".join(lines)
@@ -100,27 +209,12 @@ async def add_investment_start(update: Update, context: ContextTypes.DEFAULT_TYP
     else:
         msg = update.message
 
+    context.user_data.clear()
     await msg.reply_text(
-        "➕ *Add Investment*\n\nStep 1/4: Enter the asset symbol.\n"
-        "Examples: `BTC`, `ETH`, `DANGCEM`, `GTCO`\n\n"
-        "Type /cancel to cancel.",
+        "➕ *Add Investment*\n\n"
+        "Step 1/4: What type of asset do you want to track?",
         parse_mode="Markdown",
-    )
-    return AWAIT_SYMBOL
-
-
-async def await_symbol(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    context.user_data["inv_symbol"] = update.message.text.strip().upper()
-    keyboard = [
-        [
-            InlineKeyboardButton("Crypto", callback_data="inv_type_crypto"),
-            InlineKeyboardButton("Nigeria Stock", callback_data="inv_type_stock"),
-        ]
-    ]
-    await update.message.reply_text(
-        f"Symbol: *{context.user_data['inv_symbol']}*\n\nStep 2/4: Is this Crypto or a Nigeria Stock?",
-        parse_mode="Markdown",
-        reply_markup=InlineKeyboardMarkup(keyboard),
+        reply_markup=TYPE_KEYBOARD,
     )
     return AWAIT_TYPE
 
@@ -128,10 +222,57 @@ async def await_symbol(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def await_type_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-    asset_type = "crypto" if query.data == "inv_type_crypto" else "stock"
+    data = query.data
+
+    if data == "inv_cancel":
+        await query.message.reply_text("❌ Cancelled.")
+        return ConversationHandler.END
+
+    type_map = {
+        "inv_type_crypto": "crypto",
+        "inv_type_stock": "stock",
+        "inv_type_global": "global",
+    }
+    asset_type = type_map.get(data, "crypto")
     context.user_data["inv_type"] = asset_type
+
     await query.message.reply_text(
-        f"Type: *{asset_type.upper()}*\n\nStep 3/4: Enter the quantity you hold.\nExample: `0.5` or `100`",
+        f"Step 2/4: {TYPE_HINTS[asset_type]}\n\nType /cancel to cancel.",
+        parse_mode="Markdown",
+    )
+    return AWAIT_SYMBOL
+
+
+async def await_symbol(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    raw = update.message.text.strip().upper()
+    asset_type = context.user_data.get("inv_type", "crypto")
+
+    await update.message.reply_text(f"🔍 Validating *{raw}*...", parse_mode="Markdown")
+
+    result = await validate_symbol(raw, asset_type)
+
+    if not result["valid"]:
+        await update.message.reply_text(
+            f"⚠️ {result['error']}\n\nPlease try a different symbol or type /cancel.",
+            parse_mode="Markdown",
+        )
+        return AWAIT_SYMBOL
+
+    context.user_data["inv_symbol"] = result["symbol"]
+    context.user_data["inv_name"] = result.get("name", result["symbol"])
+    context.user_data["inv_coin_id"] = result.get("coin_id", "")
+    context.user_data["inv_currency"] = result.get("currency", "USD")
+    context.user_data["inv_current_price"] = result["price"]
+
+    currency_sym = "₦" if result.get("currency") == "NGN" else "$"
+    name_line = f"Name: *{result['name']}*\n" if result.get("name") and result["name"] != result["symbol"] else ""
+
+    await update.message.reply_text(
+        f"✅ *{result['symbol']}* found!\n"
+        f"{name_line}"
+        f"Current Price: `{currency_sym}{result['price']:,.6f}`\n\n"
+        f"Step 3/4: How many units do you hold?\n"
+        f"Example: `0.5`, `100`, `1000`",
         parse_mode="Markdown",
     )
     return AWAIT_QTY
@@ -139,17 +280,21 @@ async def await_type_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 async def await_quantity(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
-        qty = float(update.message.text.strip())
+        qty = float(update.message.text.strip().replace(",", ""))
         if qty <= 0:
             raise ValueError
         context.user_data["inv_qty"] = qty
     except ValueError:
-        await update.message.reply_text("⚠️ Please enter a valid positive number for quantity.")
+        await update.message.reply_text("⚠️ Please enter a valid positive number. Example: `0.5` or `1000`", parse_mode="Markdown")
         return AWAIT_QTY
 
-    currency = "$" if context.user_data.get("inv_type") == "crypto" else "₦"
+    currency_sym = "₦" if context.user_data.get("inv_currency") == "NGN" else "$"
+    current = context.user_data.get("inv_current_price", 0)
     await update.message.reply_text(
-        f"Quantity: *{qty}*\n\nStep 4/4: Enter your average buy price per unit ({currency}).\nExample: `45000`",
+        f"Quantity: *{qty}*\n\n"
+        f"Step 4/4: What was your average *buy price* per unit? ({currency_sym})\n"
+        f"Current price is `{currency_sym}{current:,.6f}`\n"
+        f"Example: `{current:,.2f}`",
         parse_mode="Markdown",
     )
     return AWAIT_PRICE
@@ -161,28 +306,39 @@ async def await_price(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if price <= 0:
             raise ValueError
     except ValueError:
-        await update.message.reply_text("⚠️ Please enter a valid positive price.")
+        await update.message.reply_text("⚠️ Please enter a valid positive price.", parse_mode="Markdown")
         return AWAIT_PRICE
 
     symbol = context.user_data["inv_symbol"]
     asset_type = context.user_data["inv_type"]
     qty = context.user_data["inv_qty"]
+    coin_id = context.user_data.get("inv_coin_id", "")
+    currency_sym = "₦" if context.user_data.get("inv_currency") == "NGN" else "$"
+    current = context.user_data.get("inv_current_price", price)
 
-    add_investment(update.effective_user.id, symbol, asset_type, qty, price)
+    pnl = (current - price) * qty
+    pnl_pct = ((current - price) / price) * 100 if price else 0
+    pnl_emoji = "🟢" if pnl >= 0 else "🔴"
+    sign = "+" if pnl >= 0 else ""
+
+    add_investment(update.effective_user.id, symbol, asset_type, qty, price, coin_id)
 
     await update.message.reply_text(
         f"✅ *Investment Added!*\n\n"
         f"Asset: *{symbol}* ({asset_type.upper()})\n"
-        f"Quantity: {qty}\n"
-        f"Buy Price: {price:,.4f}\n\n"
-        f"Use /portfolio to view your holdings.",
+        f"Quantity: `{qty}`\n"
+        f"Buy Price: `{currency_sym}{price:,.6f}`\n"
+        f"Current Price: `{currency_sym}{current:,.6f}`\n"
+        f"Unrealised P/L: {pnl_emoji} {sign}{currency_sym}{abs(pnl):,.4f} ({sign}{pnl_pct:.1f}%)\n\n"
+        f"Use /portfolio to view all holdings.",
         parse_mode="Markdown",
     )
     return ConversationHandler.END
 
 
 async def cancel_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("❌ Operation cancelled.")
+    context.user_data.clear()
+    await update.message.reply_text("❌ Cancelled.")
     return ConversationHandler.END
 
 
@@ -194,7 +350,7 @@ async def remove_investment_command(update: Update, context: ContextTypes.DEFAUL
         return
     buttons = []
     for i, inv in enumerate(investments):
-        label = f"{i+1}. {inv['symbol']} ({inv['quantity']})"
+        label = f"{i+1}. {inv['symbol']} — {inv['asset_type'].upper()} ({inv['quantity']})"
         buttons.append([InlineKeyboardButton(label, callback_data=f"remove_inv_{i}")])
     await update.message.reply_text(
         "Select an investment to remove:",
@@ -213,7 +369,7 @@ async def remove_inv_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     buttons = []
     for i, inv in enumerate(investments):
-        label = f"{i+1}. {inv['symbol']} ({inv['quantity']})"
+        label = f"{i+1}. {inv['symbol']} — {inv['asset_type'].upper()} ({inv['quantity']})"
         buttons.append([InlineKeyboardButton(label, callback_data=f"remove_inv_{i}")])
 
     await query.message.reply_text(

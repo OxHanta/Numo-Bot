@@ -107,15 +107,20 @@ def main():
     add_investment_conv = ConversationHandler(
         entry_points=[
             CommandHandler("add_investment", add_investment_start),
+            CallbackQueryHandler(add_investment_start, pattern="^add_inv$"),
         ],
         states={
+            AWAIT_TYPE: [
+                CallbackQueryHandler(await_type_callback, pattern="^inv_type_"),
+                CallbackQueryHandler(await_type_callback, pattern="^inv_cancel$"),
+            ],
             AWAIT_SYMBOL: [MessageHandler(filters.TEXT & ~filters.COMMAND, await_symbol)],
-            AWAIT_TYPE: [CallbackQueryHandler(await_type_callback, pattern="^inv_type_")],
             AWAIT_QTY: [MessageHandler(filters.TEXT & ~filters.COMMAND, await_quantity)],
             AWAIT_PRICE: [MessageHandler(filters.TEXT & ~filters.COMMAND, await_price)],
         },
         fallbacks=[CommandHandler("cancel", cancel_handler)],
         per_message=False,
+        allow_reentry=True,
     )
     app.add_handler(add_investment_conv)
 

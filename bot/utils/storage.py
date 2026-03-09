@@ -58,7 +58,7 @@ def get_investments(user_id: int) -> list:
     return data.get(str(user_id), [])
 
 
-def add_investment(user_id: int, symbol: str, asset_type: str, quantity: float, buy_price: float):
+def add_investment(user_id: int, symbol: str, asset_type: str, quantity: float, buy_price: float, coin_id: str = ""):
     data = load_json(INVESTMENTS_FILE)
     uid = str(user_id)
     if uid not in data:
@@ -68,6 +68,7 @@ def add_investment(user_id: int, symbol: str, asset_type: str, quantity: float, 
         "asset_type": asset_type,
         "quantity": quantity,
         "buy_price": buy_price,
+        "coin_id": coin_id,
         "added_at": datetime.utcnow().isoformat(),
     })
     save_json(INVESTMENTS_FILE, data)

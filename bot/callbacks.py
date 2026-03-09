@@ -52,8 +52,6 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await ml_symbol_callback(update, context)
     elif data == "portfolio":
         await portfolio_handler(update, context)
-    elif data == "add_inv":
-        await add_investment_start(update, context)
     elif data == "remove_inv_menu":
         await remove_inv_menu(update, context)
     elif data.startswith("remove_inv_"):
