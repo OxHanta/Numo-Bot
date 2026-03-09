@@ -186,6 +186,22 @@ async def cancel_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     return ConversationHandler.END
 
 
+async def remove_investment_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    investments = get_investments(user_id)
+    if not investments:
+        await update.message.reply_text("Your portfolio is empty. Nothing to remove.")
+        return
+    buttons = []
+    for i, inv in enumerate(investments):
+        label = f"{i+1}. {inv['symbol']} ({inv['quantity']})"
+        buttons.append([InlineKeyboardButton(label, callback_data=f"remove_inv_{i}")])
+    await update.message.reply_text(
+        "Select an investment to remove:",
+        reply_markup=InlineKeyboardMarkup(buttons),
+    )
+
+
 async def remove_inv_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()

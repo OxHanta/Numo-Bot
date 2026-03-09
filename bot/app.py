@@ -10,12 +10,13 @@ from telegram.ext import (
 )
 from bot.config import TELEGRAM_BOT_TOKEN
 from bot.handlers.start import start_handler, help_handler, about_handler, disclaimer_handler
-from bot.handlers.prices import prices_handler
+from bot.handlers.prices import prices_handler, lookup_command_handler
 from bot.handlers.news import news_handler
 from bot.handlers.analysis import ta_command_handler, ml_command_handler
 from bot.handlers.portfolio import (
     portfolio_handler,
     add_investment_start,
+    remove_investment_command,
     await_symbol,
     await_type_callback,
     await_quantity,
@@ -72,10 +73,12 @@ def main():
     app.add_handler(CommandHandler("about", about_handler))
     app.add_handler(CommandHandler("disclaimer", disclaimer_handler))
     app.add_handler(CommandHandler("prices", prices_handler))
+    app.add_handler(CommandHandler("lookup", lookup_command_handler))
     app.add_handler(CommandHandler("news", news_handler))
     app.add_handler(CommandHandler("ta", ta_command_handler))
     app.add_handler(CommandHandler("predict", ml_command_handler))
     app.add_handler(CommandHandler("portfolio", portfolio_handler))
+    app.add_handler(CommandHandler("remove_investment", remove_investment_command))
     app.add_handler(CommandHandler("settings", settings_handler))
     app.add_handler(CommandHandler("admin", admin_handler))
     app.add_handler(CommandHandler("admin_stats", admin_stats_handler))

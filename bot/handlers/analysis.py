@@ -1,9 +1,31 @@
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 from bot.utils.technical_analysis import full_technical_analysis
-from bot.utils.market_data import fetch_price_history
+from bot.utils.market_data import fetch_price_history, lookup_any_symbol, fetch_ngx_price_list
 from bot.models.ml_model import predict_trend
 from bot.config import CRYPTO_SYMBOLS, NIGERIA_STOCKS
+
+
+def resolve_symbol(raw: str) -> str:
+    raw = raw.upper()
+    for s in CRYPTO_SYMBOLS:
+        if raw == s.replace("-USD", "") or raw == s:
+            return s
+    for s in NIGERIA_STOCKS:
+        if raw == s.replace(".LG", "") or raw == s:
+            return s
+    ngx_prices = fetch_ngx_price_list()
+    if raw in ngx_prices:
+        return raw + ".NGX"
+    if "-" in raw or raw.endswith(".L") or raw.endswith(".NG"):
+        return raw
+    return raw + "-USD"
+
+
+def fetch_prices_for_symbol(symbol: str) -> list:
+    if symbol.endswith(".NGX"):
+        return []
+    return fetch_price_history(symbol, period="6mo")
 
 
 def build_ta_text(result: dict) -> str:
@@ -11,7 +33,7 @@ def build_ta_text(result: dict) -> str:
         return f"⚠️ {result['error']}"
 
     summary_emoji = {"BULLISH": "🟢", "BEARISH": "🔴", "NEUTRAL": "🟡"}.get(result.get("summary", "NEUTRAL"), "🟡")
-    symbol = result.get("symbol", "").replace("-USD", "").replace(".LG", "")
+    symbol = result.get("symbol", "").replace("-USD", "").replace(".LG", "").replace(".NGX", "")
     price = result.get("current_price", "N/A")
 
     lines = [
@@ -34,7 +56,7 @@ def build_ta_text(result: dict) -> str:
 
 
 def build_ml_text(symbol: str, result: dict) -> str:
-    clean = symbol.replace("-USD", "").replace(".LG", "")
+    clean = symbol.replace("-USD", "").replace(".LG", "").replace(".NGX", "")
     if "error" in result:
         return f"⚠️ ML Prediction for *{clean}*: {result['error']}"
 
@@ -53,34 +75,26 @@ def build_ml_text(symbol: str, result: dict) -> str:
 async def ta_command_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     args = context.args
     if not args:
-        all_symbols = [s.replace("-USD", "").replace(".LG", "") for s in CRYPTO_SYMBOLS + NIGERIA_STOCKS]
+        examples = "BTC, ETH, DANGCEM, GTCO, AAPL, TSLA, BTC-USD, ETH-GBP"
         await update.message.reply_text(
-            f"Usage: `/ta SYMBOL`\nAvailable: {', '.join(all_symbols)}",
+            f"Usage: `/ta SYMBOL`\n\nExamples: {examples}\n\n"
+            "_Works with any Yahoo Finance ticker or any NGX-listed stock._",
             parse_mode="Markdown",
         )
         return
 
     raw = args[0].upper()
-    symbol = None
-
-    for s in CRYPTO_SYMBOLS:
-        if raw in s:
-            symbol = s
-            break
-    if not symbol:
-        for s in NIGERIA_STOCKS:
-            if raw in s:
-                symbol = s
-                break
-
-    if not symbol:
-        symbol = raw + "-USD" if not raw.endswith(".LG") else raw
-
+    symbol = resolve_symbol(raw)
     await update.message.reply_text(f"⏳ Running technical analysis on *{raw}*...", parse_mode="Markdown")
 
-    prices = fetch_price_history(symbol, period="6mo")
+    prices = fetch_prices_for_symbol(symbol)
     if not prices:
-        await update.message.reply_text(f"⚠️ Could not fetch data for `{raw}`. Check the symbol and try again.")
+        await update.message.reply_text(
+            f"⚠️ Not enough historical data for `{raw}`.\n"
+            "NGX stocks may not have sufficient OHLCV data on Yahoo Finance for technical analysis.\n"
+            "Try a crypto symbol like BTC, ETH, or an international stock.",
+            parse_mode="Markdown",
+        )
         return
 
     result = full_technical_analysis(prices, symbol)
@@ -90,33 +104,24 @@ async def ta_command_handler(update: Update, context: ContextTypes.DEFAULT_TYPE)
 async def ml_command_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     args = context.args
     if not args:
-        all_symbols = [s.replace("-USD", "").replace(".LG", "") for s in CRYPTO_SYMBOLS + NIGERIA_STOCKS]
         await update.message.reply_text(
-            f"Usage: `/predict SYMBOL`\nAvailable: {', '.join(all_symbols)}",
+            "Usage: `/predict SYMBOL`\n\nExamples: BTC, ETH, AAPL, TSLA, BTC-USD\n\n"
+            "_Works with any Yahoo Finance ticker with sufficient price history._",
             parse_mode="Markdown",
         )
         return
 
     raw = args[0].upper()
-    symbol = None
-
-    for s in CRYPTO_SYMBOLS:
-        if raw in s:
-            symbol = s
-            break
-    if not symbol:
-        for s in NIGERIA_STOCKS:
-            if raw in s:
-                symbol = s
-                break
-    if not symbol:
-        symbol = raw + "-USD"
-
+    symbol = resolve_symbol(raw)
     await update.message.reply_text(f"⏳ Running ML prediction on *{raw}*...", parse_mode="Markdown")
 
-    prices = fetch_price_history(symbol, period="6mo")
+    prices = fetch_prices_for_symbol(symbol)
     if not prices:
-        await update.message.reply_text(f"⚠️ Could not fetch data for `{raw}`.")
+        await update.message.reply_text(
+            f"⚠️ Not enough historical data for `{raw}` to run ML prediction.\n"
+            "Try a crypto symbol like BTC, ETH, or an international stock.",
+            parse_mode="Markdown",
+        )
         return
 
     result = predict_trend(prices)
@@ -137,8 +142,10 @@ async def ta_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         buttons.append(InlineKeyboardButton(clean, callback_data=f"ta_{sym}"))
 
     rows = [buttons[i:i+3] for i in range(0, len(buttons), 3)]
+    rows.append([InlineKeyboardButton("🔍 Any Symbol → use /ta SYMBOL", callback_data="noop")])
     await query.message.reply_text(
-        "📈 *Select a symbol for Technical Analysis:*",
+        "📈 *Select a symbol for Technical Analysis:*\n"
+        "_Or use /ta SYMBOL for any market (e.g. /ta AAPL, /ta TSLA)_",
         parse_mode="Markdown",
         reply_markup=InlineKeyboardMarkup(rows),
     )
@@ -158,8 +165,10 @@ async def ml_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         buttons.append(InlineKeyboardButton(clean, callback_data=f"ml_{sym}"))
 
     rows = [buttons[i:i+3] for i in range(0, len(buttons), 3)]
+    rows.append([InlineKeyboardButton("🔍 Any Symbol → use /predict SYMBOL", callback_data="noop")])
     await query.message.reply_text(
-        "🤖 *Select a symbol for ML Prediction:*",
+        "🤖 *Select a symbol for ML Prediction:*\n"
+        "_Or use /predict SYMBOL for any market (e.g. /predict AAPL)_",
         parse_mode="Markdown",
         reply_markup=InlineKeyboardMarkup(rows),
     )
@@ -169,10 +178,14 @@ async def ta_symbol_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     query = update.callback_query
     await query.answer()
     symbol = query.data.replace("ta_", "")
-    await query.message.reply_text(f"⏳ Analysing *{symbol.replace('-USD','').replace('.LG','')}*...", parse_mode="Markdown")
-    prices = fetch_price_history(symbol, period="6mo")
+    display = symbol.replace("-USD", "").replace(".LG", "")
+    await query.message.reply_text(f"⏳ Analysing *{display}*...", parse_mode="Markdown")
+    prices = fetch_prices_for_symbol(symbol)
     if not prices:
-        await query.message.reply_text(f"⚠️ Could not fetch data for `{symbol}`.")
+        await query.message.reply_text(
+            f"⚠️ Not enough historical data for `{display}`. Try using `/ta {display}` directly.",
+            parse_mode="Markdown",
+        )
         return
     result = full_technical_analysis(prices, symbol)
     await query.message.reply_text(build_ta_text(result), parse_mode="Markdown")
@@ -182,10 +195,14 @@ async def ml_symbol_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     query = update.callback_query
     await query.answer()
     symbol = query.data.replace("ml_", "")
-    await query.message.reply_text(f"⏳ Running ML prediction for *{symbol.replace('-USD','').replace('.LG','')}*...", parse_mode="Markdown")
-    prices = fetch_price_history(symbol, period="6mo")
+    display = symbol.replace("-USD", "").replace(".LG", "")
+    await query.message.reply_text(f"⏳ Running ML prediction for *{display}*...", parse_mode="Markdown")
+    prices = fetch_prices_for_symbol(symbol)
     if not prices:
-        await query.message.reply_text(f"⚠️ Could not fetch data for `{symbol}`.")
+        await query.message.reply_text(
+            f"⚠️ Not enough historical data for `{display}`. Try `/predict {display}`.",
+            parse_mode="Markdown",
+        )
         return
     result = predict_trend(prices)
     await query.message.reply_text(build_ml_text(symbol, result), parse_mode="Markdown")

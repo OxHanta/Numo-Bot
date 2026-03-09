@@ -1,1 +1,13 @@
-{}
+{
+  "6264500977": {
+    "user_id": 6264500977,
+    "alerts_enabled": true,
+    "crypto_alerts": true,
+    "stock_alerts": true,
+    "sentiment_alerts": true,
+    "technical_alerts": true,
+    "ml_alerts": true,
+    "joined": "2026-03-09T19:57:44.101571",
+    "last_update": null
+  }
+}

@@ -5,6 +5,7 @@ from bot.handlers.news import news_crypto_callback, news_stock_callback
 from bot.handlers.analysis import ta_menu_callback, ml_menu_callback, ta_symbol_callback, ml_symbol_callback
 from bot.handlers.portfolio import portfolio_handler, add_investment_start, remove_inv_menu, remove_inv_callback
 from bot.handlers.settings import settings_handler, toggle_setting_callback
+from bot.handlers.start import MAIN_KEYBOARD
 from bot.config import ABOUT, DISCLAIMER
 
 
@@ -12,10 +13,31 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     data = query.data
 
+    if data == "noop":
+        await query.answer()
+        return
+
     if data == "prices_crypto":
         await send_crypto_prices(update, context)
     elif data == "prices_ngx":
         await send_ngx_prices(update, context)
+    elif data == "lookup_prompt":
+        await query.answer()
+        await query.message.reply_text(
+            "🔍 *Look Up Any Symbol*\n\n"
+            "Use the command: `/lookup SYMBOL`\n\n"
+            "*Examples:*\n"
+            "• `/lookup BTC` — Bitcoin\n"
+            "• `/lookup DANGCEM` — Dangote Cement (NGX)\n"
+            "• `/lookup GTCO` — GT Bank (NGX)\n"
+            "• `/lookup AAPL` — Apple Inc\n"
+            "• `/lookup TSLA` — Tesla\n"
+            "• `/lookup PEPE-USD` — PEPE token\n"
+            "• `/lookup ETH-GBP` — Ethereum in GBP\n"
+            "• `/lookup ZENITHBANK` — Zenith Bank (NGX)\n\n"
+            "_Supports all NGX-listed stocks and any Yahoo Finance ticker._",
+            parse_mode="Markdown",
+        )
     elif data == "news_crypto":
         await news_crypto_callback(update, context)
     elif data == "news_stock":
@@ -48,31 +70,9 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_text(f"⚠️ {DISCLAIMER}", parse_mode="Markdown")
     elif data == "back_to_menu":
         await query.answer()
-        keyboard = [
-            [
-                InlineKeyboardButton("📊 Crypto Prices", callback_data="prices_crypto"),
-                InlineKeyboardButton("🇳🇬 NGX Stocks", callback_data="prices_ngx"),
-            ],
-            [
-                InlineKeyboardButton("📰 Crypto News", callback_data="news_crypto"),
-                InlineKeyboardButton("📰 Stock News", callback_data="news_stock"),
-            ],
-            [
-                InlineKeyboardButton("📈 Technical Analysis", callback_data="ta_menu"),
-                InlineKeyboardButton("🤖 ML Prediction", callback_data="ml_menu"),
-            ],
-            [
-                InlineKeyboardButton("💼 My Portfolio", callback_data="portfolio"),
-                InlineKeyboardButton("⚙️ Settings", callback_data="settings"),
-            ],
-            [
-                InlineKeyboardButton("ℹ️ About", callback_data="about"),
-                InlineKeyboardButton("⚠️ Disclaimer", callback_data="disclaimer"),
-            ],
-        ]
         await query.message.reply_text(
             "Main Menu — choose an option:",
-            reply_markup=InlineKeyboardMarkup(keyboard),
+            reply_markup=InlineKeyboardMarkup(MAIN_KEYBOARD),
         )
     else:
         await query.answer("Unknown option.")

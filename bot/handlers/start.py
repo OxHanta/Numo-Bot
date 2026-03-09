@@ -3,45 +3,48 @@ from telegram.ext import ContextTypes
 from bot.utils.storage import get_user
 from bot.config import ABOUT, DISCLAIMER
 
+MAIN_KEYBOARD = [
+    [
+        InlineKeyboardButton("📊 Crypto Prices", callback_data="prices_crypto"),
+        InlineKeyboardButton("🇳🇬 NGX Stocks", callback_data="prices_ngx"),
+    ],
+    [
+        InlineKeyboardButton("🔍 Look Up Any Symbol", callback_data="lookup_prompt"),
+    ],
+    [
+        InlineKeyboardButton("📰 Crypto News", callback_data="news_crypto"),
+        InlineKeyboardButton("📰 Stock News", callback_data="news_stock"),
+    ],
+    [
+        InlineKeyboardButton("📈 Technical Analysis", callback_data="ta_menu"),
+        InlineKeyboardButton("🤖 ML Prediction", callback_data="ml_menu"),
+    ],
+    [
+        InlineKeyboardButton("💼 My Portfolio", callback_data="portfolio"),
+        InlineKeyboardButton("⚙️ Settings", callback_data="settings"),
+    ],
+    [
+        InlineKeyboardButton("ℹ️ About", callback_data="about"),
+        InlineKeyboardButton("⚠️ Disclaimer", callback_data="disclaimer"),
+    ],
+]
+
 
 async def start_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     get_user(user.id)
 
-    keyboard = [
-        [
-            InlineKeyboardButton("📊 Crypto Prices", callback_data="prices_crypto"),
-            InlineKeyboardButton("🇳🇬 NGX Stocks", callback_data="prices_ngx"),
-        ],
-        [
-            InlineKeyboardButton("📰 Crypto News", callback_data="news_crypto"),
-            InlineKeyboardButton("📰 Stock News", callback_data="news_stock"),
-        ],
-        [
-            InlineKeyboardButton("📈 Technical Analysis", callback_data="ta_menu"),
-            InlineKeyboardButton("🤖 ML Prediction", callback_data="ml_menu"),
-        ],
-        [
-            InlineKeyboardButton("💼 My Portfolio", callback_data="portfolio"),
-            InlineKeyboardButton("⚙️ Settings", callback_data="settings"),
-        ],
-        [
-            InlineKeyboardButton("ℹ️ About", callback_data="about"),
-            InlineKeyboardButton("⚠️ Disclaimer", callback_data="disclaimer"),
-        ],
-    ]
-    reply_markup = InlineKeyboardMarkup(keyboard)
-
     await update.message.reply_text(
         f"👋 Welcome, *{user.first_name}*!\n\n"
-        "I'm *CryptoNaija AlertBot* — your market intelligence assistant for:\n"
-        "• Cryptocurrency markets (BTC, ETH, BNB, ADA, SOL, XRP)\n"
-        "• Nigeria Stock Exchange (NGX) top stocks\n\n"
-        "I use *NLP sentiment analysis*, *ML price prediction*, and *technical analysis* "
-        "to keep you informed.\n\n"
-        "Choose an option below to get started 👇",
+        "I'm *CryptoNaija AlertBot* — your market intelligence assistant.\n\n"
+        "• Crypto: BTC, ETH, BNB, ADA, SOL, XRP + *any token*\n"
+        "• NGX Stocks: DANGCEM, GTCO, ZENITHBANK, MTNN + *all listed stocks*\n"
+        "• Global Stocks: AAPL, TSLA, AMZN, NVDA + *any Yahoo Finance ticker*\n\n"
+        "Use *Look Up Any Symbol* to check any asset in the world.\n"
+        "I use NLP sentiment, ML trend prediction & technical analysis.\n\n"
+        "Choose an option below 👇",
         parse_mode="Markdown",
-        reply_markup=reply_markup,
+        reply_markup=InlineKeyboardMarkup(MAIN_KEYBOARD),
     )
 
 
@@ -50,6 +53,7 @@ async def help_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "*Available Commands:*\n\n"
         "/start — Main menu\n"
         "/prices — Current prices\n"
+        "/lookup <SYMBOL> — Look up *any* asset price\n"
         "/news — Market news & sentiment\n"
         "/ta <SYMBOL> — Technical analysis\n"
         "/predict <SYMBOL> — ML price prediction\n"
@@ -59,7 +63,13 @@ async def help_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/settings — Alert preferences\n"
         "/about — About this bot\n"
         "/disclaimer — Risk disclaimer\n"
-        "/admin — Admin panel (admins only)\n"
+        "/admin — Admin panel (admins only)\n\n"
+        "*Lookup Examples:*\n"
+        "`/lookup DANGCEM` — NGX stock\n"
+        "`/lookup BTC` — Bitcoin\n"
+        "`/lookup AAPL` — Apple Inc\n"
+        "`/lookup ETH-GBP` — Ethereum in GBP\n"
+        "`/lookup PEPE-USD` — PEPE token\n"
     )
     await update.message.reply_text(help_text, parse_mode="Markdown")
 
