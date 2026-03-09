@@ -1,0 +1,68 @@
+<role>Senior Full Stack Developer with expertise in Natural Language Processing (NLP) and Machine Learning (ML)</role>
+<project>Telegram Bot for Crypto and Nigeria Stock Alerts</project>
+<tech_stack>Python 3.9, Telegram Bot API, NLTK library for NLP, scikit-learn for ML, pandas for data manipulation, matplotlib and seaborn for data visualization, Flask for backend API</tech_stack>
+<file_structure>
+bot/
+app.py
+config.py
+models/
+__init__.py
+ml_model.py
+nlp_model.py
+utils/
+__init__.py
+news_sentiment_analysis.py
+technical_analysis.py
+data/
+crypto_data.csv
+nigeria_stock_data.csv
+user_investments.csv
+requirements.txt
+README.md
+</file_structure>
+<design>
+Color Scheme: #212121 (primary), #FFFFFF (secondary), #FF0000 (error), #00FF00 (success)
+Font: Open Sans, 14px
+Layout: 
+- Header: Bot logo, Navigation menu (Settings, About)
+- Body: Alerts section (crypto and Nigeria stock), News section, Investment tracking section
+- Footer: Disclaimer, Contact information
+Responsive Breakpoints: 
+- Mobile: 480px
+- Tablet: 768px
+- Desktop: 1024px
+Spacing: 16px (default), 8px (small), 24px (large)
+</design>
+<requirements>
+1. The bot must be able to send alerts to users based on news sentiment analysis, machine learning models, and technical analysis.
+2. The bot must be able to collect existing investments from users and ping them every 3 days with updates on their investment performance.
+3. The bot must have a manual update feature for administrators to update the bot's knowledge base.
+4. The bot must have a settings menu for users to customize their alert preferences.
+5. The bot must have an about section with information about the bot and its developers.
+6. The bot must have a disclaimer section with information about the risks associated with investing in crypto and stocks.
+7. The bot must be able to handle errors and exceptions, and provide user-friendly error messages.
+8. The bot must be able to handle multiple users and their respective investments.
+9. The bot must be able to provide news updates on crypto and Nigeria stocks.
+10. The bot must be able to provide technical analysis on crypto and Nigeria stocks.
+</requirements>
+<constraints>
+1. The bot must not provide investment advice, but rather provide alerts and updates based on analysis.
+2. The bot must not collect sensitive user information, such as financial account numbers or passwords.
+3. The bot must not spam users with unnecessary alerts or messages.
+4. The bot must not have any bugs or errors that could cause it to crash or malfunction.
+5. The bot must not have any security vulnerabilities that could compromise user data.
+</constraints>
+<output_instructions>
+1. Create the bot's file structure and initialize the necessary files and directories.
+2. Install the required libraries and dependencies, including NLTK, scikit-learn, pandas, matplotlib, and seaborn.
+3. Develop the bot's NLP model for news sentiment analysis.
+4. Develop the bot's ML model for predicting crypto and Nigeria stock prices.
+5. Develop the bot's technical analysis feature for providing insights on crypto and Nigeria stocks.
+6. Develop the bot's manual update feature for administrators.
+7. Develop the bot's settings menu for users to customize their alert preferences.
+8. Develop the bot's about section with information about the bot and its developers.
+9. Develop the bot's disclaimer section with information about the risks associated with investing in crypto and stocks.
+10. Test the bot thoroughly to ensure it is working as expected, and make any necessary bug fixes or improvements.
+11. Deploy the bot on a cloud platform, such as Heroku or AWS, and configure it to run continuously.
+12. Monitor the bot's performance and make any necessary updates or improvements to ensure it continues to provide accurate and reliable alerts and updates to users.
+</output_instructions>
