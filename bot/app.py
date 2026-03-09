@@ -1,5 +1,5 @@
 import logging
-from telegram import Update
+from telegram import Update, BotCommand
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -41,8 +41,27 @@ logger = logging.getLogger(__name__)
 _scheduler = None
 
 
+BOT_COMMANDS = [
+    BotCommand("start", "Main menu"),
+    BotCommand("lookup", "Look up any asset price (crypto, stocks, tokens)"),
+    BotCommand("prices", "Live crypto & NGX stock prices"),
+    BotCommand("news", "Market news with sentiment analysis"),
+    BotCommand("ta", "Technical analysis — /ta BTC or /ta DANGCEM"),
+    BotCommand("predict", "ML price trend prediction — /predict ETH"),
+    BotCommand("portfolio", "View my tracked investments"),
+    BotCommand("add_investment", "Add an investment to track"),
+    BotCommand("remove_investment", "Remove an investment"),
+    BotCommand("settings", "Toggle alert preferences"),
+    BotCommand("about", "About this bot"),
+    BotCommand("disclaimer", "Risk disclaimer"),
+    BotCommand("help", "Full command list"),
+]
+
+
 async def post_init(app: Application):
     global _scheduler
+    await app.bot.set_my_commands(BOT_COMMANDS)
+    logger.info("Bot commands registered.")
     _scheduler = setup_scheduler(app)
     _scheduler.start()
     logger.info("Scheduler started.")

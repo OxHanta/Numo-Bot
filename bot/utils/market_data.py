@@ -7,6 +7,8 @@ NGX_URL = "https://ngxgroup.com/exchange/data/equities-price-list/?Market=NSE"
 NGX_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120"
 }
+COINGECKO_SEARCH = "https://api.coingecko.com/api/v3/search?query={}"
+COINGECKO_PRICE = "https://api.coingecko.com/api/v3/simple/price?ids={}&vs_currencies=usd,ngn"
 
 _ngx_cache = {}
 
@@ -36,6 +38,42 @@ def get_ngx_price(symbol: str) -> dict:
     prices = fetch_ngx_price_list()
     price = prices.get(sym)
     return {"symbol": sym, "price": price, "currency": "NGN"}
+
+
+def lookup_coingecko(symbol: str) -> dict:
+    sym = symbol.upper()
+    try:
+        r = requests.get(COINGECKO_SEARCH.format(sym), timeout=10)
+        r.raise_for_status()
+        coins = r.json().get("coins", [])
+        if not coins:
+            return {}
+
+        exact = [c for c in coins if c["symbol"].upper() == sym]
+        candidate = exact[0] if exact else coins[0]
+        coin_id = candidate["id"]
+        coin_name = candidate["name"]
+        coin_symbol = candidate["symbol"].upper()
+
+        pr = requests.get(COINGECKO_PRICE.format(coin_id), timeout=10)
+        pr.raise_for_status()
+        price_data = pr.json().get(coin_id, {})
+        usd_price = price_data.get("usd")
+
+        if usd_price is None:
+            return {}
+
+        return {
+            "symbol": coin_symbol,
+            "name": coin_name,
+            "coin_id": coin_id,
+            "price": round(float(usd_price), 8),
+            "currency": "USD",
+            "market": "CoinGecko (Binance/DEX)",
+            "display_price": f"${usd_price:,.8f}".rstrip("0").rstrip("."),
+        }
+    except Exception:
+        return {}
 
 
 def fetch_price_history(symbol: str, period: str = "3mo", interval: str = "1d") -> list:
@@ -80,48 +118,54 @@ def lookup_any_symbol(raw: str) -> dict:
             "symbol": raw,
             "price": ngx_prices[raw],
             "currency": "NGN",
-            "market": "NGX",
+            "market": "NGX (Nigeria Stock Exchange)",
             "display_price": f"₦{ngx_prices[raw]:,.2f}",
         }
 
-    yf_sym = raw if ("-" in raw or "." in raw) else raw + "-USD"
-    try:
-        ticker = yf.Ticker(yf_sym)
-        hist = ticker.history(period="2d", interval="1d")
-        if not hist.empty:
-            price = hist["Close"].iloc[-1]
-            currency = "USD"
-            if "-" in yf_sym:
-                quote_currency = yf_sym.split("-")[-1]
-                display_price = f"${price:,.4f}" if quote_currency == "USD" else f"{price:,.4f} {quote_currency}"
-            else:
-                display_price = f"{price:,.4f}"
-            return {
-                "symbol": yf_sym,
-                "price": round(float(price), 4),
-                "currency": currency,
-                "market": "Yahoo Finance",
-                "display_price": display_price,
-            }
-    except Exception:
-        pass
+    yf_variants = []
+    if "-" in raw or "." in raw:
+        yf_variants = [raw]
+    else:
+        yf_variants = [raw + "-USD", raw]
 
-    try:
-        ticker = yf.Ticker(raw)
-        hist = ticker.history(period="2d", interval="1d")
-        if not hist.empty:
-            price = hist["Close"].iloc[-1]
-            return {
-                "symbol": raw,
-                "price": round(float(price), 4),
-                "currency": "USD",
-                "market": "Yahoo Finance",
-                "display_price": f"${price:,.4f}",
-            }
-    except Exception:
-        pass
+    for yf_sym in yf_variants:
+        try:
+            ticker = yf.Ticker(yf_sym)
+            hist = ticker.history(period="2d", interval="1d")
+            if not hist.empty:
+                price = hist["Close"].iloc[-1]
+                if "-" in yf_sym:
+                    parts = yf_sym.split("-")
+                    quote = parts[-1]
+                    display = f"${price:,.4f}" if quote == "USD" else f"{price:,.4f} {quote}"
+                else:
+                    display = f"${price:,.4f}"
+                return {
+                    "symbol": yf_sym,
+                    "price": round(float(price), 6),
+                    "currency": "USD",
+                    "market": "Yahoo Finance",
+                    "display_price": display,
+                }
+        except Exception:
+            pass
 
-    return {"symbol": raw, "price": None, "error": "Symbol not found. Try a Yahoo Finance ticker (e.g. AAPL, BTC-USD, ETH-GBP) or an NGX stock symbol (e.g. DANGCEM, GTCO)."}
+    cg_result = lookup_coingecko(raw)
+    if cg_result:
+        return cg_result
+
+    return {
+        "symbol": raw,
+        "price": None,
+        "error": (
+            f"*{raw}* was not found.\n\n"
+            "Try:\n"
+            "• Full ticker: `OPN-USD`, `PEPE-USD`, `ETH-GBP`\n"
+            "• NGX stocks: `DANGCEM`, `GTCO`, `SEPLAT`\n"
+            "• Global stocks: `AAPL`, `TSLA`, `NVDA`\n"
+            "• If it's a new token, it may not have pricing data yet."
+        ),
+    }
 
 
 def fetch_all_crypto_prices() -> list:
@@ -152,4 +196,4 @@ def format_price_display(item: dict) -> str:
 
     if currency == "NGN":
         return f"*{symbol}*: ₦{price:,.2f}"
-    return f"*{symbol}*: ${price:,.4f}"
+    return f"*{symbol}*: ${price:,.6f}".rstrip("0").rstrip(".")

@@ -97,15 +97,18 @@ async def _send_lookup_result(msg, result: dict):
     if result.get("price") is None:
         err = result.get("error", "Symbol not found.")
         await msg.reply_text(
-            f"⚠️ *{symbol}*: {err}",
+            f"⚠️ {err}",
             parse_mode="Markdown",
         )
         return
 
     market = result.get("market", "")
     display = result.get("display_price", str(result["price"]))
+    name = result.get("name", "")
+    name_line = f"Name: {name}\n" if name else ""
     await msg.reply_text(
         f"💹 *{symbol}*\n"
+        f"{name_line}"
         f"Price: `{display}`\n"
         f"Market: {market}",
         parse_mode="Markdown",
