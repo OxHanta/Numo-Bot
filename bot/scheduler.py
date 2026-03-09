@@ -1,8 +1,8 @@
 import logging
 from datetime import datetime, timedelta
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from bot.utils.storage import get_all_users, get_investments, update_last_ping
-from bot.utils.market_data import fetch_current_price
+from bot.utils.storage import get_all_users, get_investments, update_last_ping, record_ngx_prices
+from bot.utils.market_data import fetch_current_price, fetch_ngx_price_list
 from bot.utils.news_sentiment_analysis import fetch_crypto_news, fetch_nigeria_stock_news, format_news_summary
 
 logger = logging.getLogger(__name__)
@@ -38,6 +38,16 @@ def build_portfolio_update_message(user_id: int) -> str:
 
     lines.append("\n_Use /portfolio for full details._")
     return "\n".join(lines)
+
+
+async def record_daily_ngx_prices():
+    try:
+        prices = fetch_ngx_price_list()
+        if prices:
+            record_ngx_prices(prices)
+            logger.info(f"Recorded daily NGX prices for {len(prices)} symbols.")
+    except Exception as e:
+        logger.error(f"Failed to record NGX prices: {e}")
 
 
 async def send_portfolio_updates(app):
@@ -119,6 +129,15 @@ def setup_scheduler(app) -> AsyncIOScheduler:
         hours=6,
         args=[app],
         id="market_alerts",
+    )
+
+    scheduler.add_job(
+        record_daily_ngx_prices,
+        "cron",
+        hour=18,
+        minute=0,
+        timezone="Africa/Lagos",
+        id="ngx_daily_record",
     )
 
     return scheduler

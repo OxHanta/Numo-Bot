@@ -1,7 +1,7 @@
 import json
 import os
 from datetime import datetime
-from bot.config import DB_FILE, INVESTMENTS_FILE
+from bot.config import DB_FILE, INVESTMENTS_FILE, NGX_HISTORY_FILE
 
 
 def load_json(filepath: str) -> dict:
@@ -86,3 +86,28 @@ def remove_investment(user_id: int, index: int) -> bool:
 
 def update_last_ping(user_id: int):
     update_user(user_id, {"last_update": datetime.utcnow().isoformat()})
+
+
+def record_ngx_prices(prices: dict):
+    data = load_json(NGX_HISTORY_FILE)
+    today = datetime.utcnow().strftime("%Y-%m-%d")
+    for symbol, price in prices.items():
+        if symbol not in data:
+            data[symbol] = []
+        existing_dates = {entry["date"] for entry in data[symbol]}
+        if today not in existing_dates:
+            data[symbol].append({"date": today, "price": price})
+        data[symbol] = sorted(data[symbol], key=lambda x: x["date"])
+        if len(data[symbol]) > 365:
+            data[symbol] = data[symbol][-365:]
+    save_json(NGX_HISTORY_FILE, data)
+
+
+def get_ngx_history(symbol: str) -> list:
+    data = load_json(NGX_HISTORY_FILE)
+    entries = data.get(symbol.upper().replace(".NGX", ""), [])
+    return [e["price"] for e in entries]
+
+
+def get_ngx_history_count(symbol: str) -> int:
+    return len(get_ngx_history(symbol))

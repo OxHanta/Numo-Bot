@@ -29,6 +29,11 @@ def fetch_ngx_price_list() -> dict:
             except ValueError:
                 pass
         _ngx_cache = prices
+        try:
+            from bot.utils.storage import record_ngx_prices
+            record_ngx_prices(prices)
+        except Exception:
+            pass
         return prices
     except Exception:
         return _ngx_cache

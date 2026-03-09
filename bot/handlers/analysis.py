@@ -2,6 +2,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 from bot.utils.technical_analysis import full_technical_analysis
 from bot.utils.market_data import fetch_price_history, fetch_price_history_coingecko, lookup_any_symbol, fetch_ngx_price_list
+from bot.utils.storage import get_ngx_history, get_ngx_history_count
 from bot.models.ml_model import predict_trend
 from bot.config import CRYPTO_SYMBOLS, NIGERIA_STOCKS
 
@@ -22,13 +23,22 @@ def resolve_symbol(raw: str) -> str:
     return raw + "-USD"
 
 
+NGX_MIN_POINTS = 30
+
+
 def fetch_prices_for_symbol(symbol: str) -> list:
-    if symbol.endswith(".NGX"):
-        return []
+    clean = symbol.upper().replace(".NGX", "").replace(".LG", "")
+    if symbol.endswith(".NGX") or symbol.endswith(".LG"):
+        return get_ngx_history(clean)
     prices = fetch_price_history(symbol, period="6mo")
     if len(prices) < 30:
         prices = fetch_price_history_coingecko(symbol, days=90)
     return prices
+
+
+def ngx_data_status(symbol: str) -> tuple[int, int]:
+    count = get_ngx_history_count(symbol.upper().replace(".NGX", "").replace(".LG", ""))
+    return count, NGX_MIN_POINTS
 
 
 def build_ta_text(result: dict) -> str:
@@ -91,13 +101,25 @@ async def ta_command_handler(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await update.message.reply_text(f"⏳ Running technical analysis on *{raw}*...", parse_mode="Markdown")
 
     prices = fetch_prices_for_symbol(symbol)
-    if not prices:
-        await update.message.reply_text(
-            f"⚠️ Could not retrieve price history for `{raw}`.\n\n"
-            "This may be an NGX stock (no OHLCV history available) or an unknown symbol.\n\n"
-            "Try: BTC, ETH, ZKC, AAPL, TSLA or any CoinGecko-listed token.",
-            parse_mode="Markdown",
-        )
+    if len(prices) < NGX_MIN_POINTS:
+        count, needed = ngx_data_status(symbol)
+        is_ngx = symbol.endswith(".NGX") or symbol.endswith(".LG")
+        if is_ngx or count > 0:
+            days_left = needed - count
+            await update.message.reply_text(
+                f"📅 *Building price history for {raw}*\n\n"
+                f"Collected: *{count}/{needed}* daily data points.\n"
+                f"Need {days_left} more trading day(s) before TA is available.\n\n"
+                "_The bot records NGX prices daily at 6 PM Lagos time. "
+                "Check back tomorrow!_",
+                parse_mode="Markdown",
+            )
+        else:
+            await update.message.reply_text(
+                f"⚠️ Could not retrieve price history for `{raw}`.\n\n"
+                "Try: BTC, ETH, ZKC, AAPL, TSLA, WAPCO, DANGCEM or any CoinGecko-listed token.",
+                parse_mode="Markdown",
+            )
         return
 
     result = full_technical_analysis(prices, symbol)
@@ -119,14 +141,25 @@ async def ml_command_handler(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await update.message.reply_text(f"⏳ Running ML prediction on *{raw}*...", parse_mode="Markdown")
 
     prices = fetch_prices_for_symbol(symbol)
-    if not prices:
-        await update.message.reply_text(
-            f"⚠️ Could not retrieve price history for `{raw}`.\n\n"
-            "This symbol may not be supported by Yahoo Finance or CoinGecko, "
-            "or it may be an NGX stock (ML prediction requires price history not available for NGX).\n\n"
-            "Try: BTC, ETH, ZKC, AAPL, TSLA or any CoinGecko-listed token.",
-            parse_mode="Markdown",
-        )
+    if len(prices) < NGX_MIN_POINTS:
+        count, needed = ngx_data_status(symbol)
+        is_ngx = symbol.endswith(".NGX") or symbol.endswith(".LG")
+        if is_ngx or count > 0:
+            days_left = needed - count
+            await update.message.reply_text(
+                f"📅 *Building price history for {raw}*\n\n"
+                f"Collected: *{count}/{needed}* daily data points.\n"
+                f"Need {days_left} more trading day(s) before ML prediction is available.\n\n"
+                "_The bot records NGX prices daily at 6 PM Lagos time. "
+                "Check back tomorrow!_",
+                parse_mode="Markdown",
+            )
+        else:
+            await update.message.reply_text(
+                f"⚠️ Could not retrieve price history for `{raw}`.\n\n"
+                "Try: BTC, ETH, ZKC, AAPL, TSLA, WAPCO, DANGCEM or any CoinGecko-listed token.",
+                parse_mode="Markdown",
+            )
         return
 
     result = predict_trend(prices)
