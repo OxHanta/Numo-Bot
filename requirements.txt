@@ -11,3 +11,4 @@ numpy
 yfinance
 textblob
 python-dotenv
+feedparser

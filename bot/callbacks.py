@@ -1,7 +1,7 @@
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 from bot.handlers.prices import send_crypto_prices, send_ngx_prices
-from bot.handlers.news import news_crypto_callback, news_stock_callback
+from bot.handlers.news import news_crypto_callback, news_stock_callback, news_global_callback
 from bot.handlers.analysis import ta_menu_callback, ml_menu_callback, ta_symbol_callback, ml_symbol_callback
 from bot.handlers.portfolio import portfolio_handler, add_investment_start, remove_inv_menu, remove_inv_callback
 from bot.handlers.settings import settings_handler, toggle_setting_callback
@@ -42,6 +42,8 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await news_crypto_callback(update, context)
     elif data == "news_stock":
         await news_stock_callback(update, context)
+    elif data == "news_global":
+        await news_global_callback(update, context)
     elif data == "ta_menu":
         await ta_menu_callback(update, context)
     elif data == "ml_menu":

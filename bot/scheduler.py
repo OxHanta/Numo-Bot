@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from bot.utils.storage import get_all_users, get_investments, update_last_ping, record_ngx_prices
 from bot.utils.market_data import fetch_current_price, fetch_ngx_price_list, COINGECKO_PRICE
-from bot.utils.news_sentiment_analysis import fetch_crypto_news, fetch_nigeria_stock_news, format_news_summary
+from bot.utils.news_sentiment_analysis import fetch_crypto_news, fetch_nigeria_stock_news, fetch_global_market_news, format_news_summary
 import requests as _requests
 
 logger = logging.getLogger(__name__)
@@ -152,11 +152,31 @@ async def send_portfolio_updates(app):
 
 async def send_market_alerts(app):
     users = get_all_users()
-    crypto_news = fetch_crypto_news()
-    stock_news = fetch_nigeria_stock_news()
 
-    strong_crypto = [n for n in crypto_news if abs(n["score"]) > 0.4]
-    strong_stock = [n for n in stock_news if abs(n["score"]) > 0.4]
+    crypto_news = fetch_crypto_news(top_n=10)
+    stock_news = fetch_nigeria_stock_news(top_n=10)
+    global_news = fetch_global_market_news(top_n=8)
+
+    strong_crypto = [n for n in crypto_news if abs(n.get("score", 0)) > 0.3]
+    strong_stock = [n for n in stock_news if abs(n.get("score", 0)) > 0.3]
+    strong_global = [n for n in global_news if abs(n.get("score", 0)) > 0.3]
+
+    def _build_alert(items, header, top=3):
+        lines = [f"{header}\n"]
+        for item in items[:top]:
+            link = item.get("link", "")
+            source = item.get("source", "")
+            title = item["title"]
+            sentiment = item.get("sentiment", "NEUTRAL")
+            emoji = item.get("emoji", "⚪")
+            source_tag = f" _{source}_" if source else ""
+            if link:
+                lines.append(f"{emoji} [{title}]({link}){source_tag}")
+            else:
+                lines.append(f"{emoji} {title}{source_tag}")
+            if sentiment != "NEUTRAL":
+                lines[-1] += f" — *{sentiment}*"
+        return "\n".join(lines)
 
     for uid, user_data in users.items():
         if not user_data.get("alerts_enabled", True):
@@ -166,20 +186,22 @@ async def send_market_alerts(app):
 
         messages = []
         if user_data.get("crypto_alerts", True) and strong_crypto:
-            lines = ["🚨 *Crypto Sentiment Alert*\n"]
-            for item in strong_crypto[:3]:
-                lines.append(f"{item['emoji']} {item['title']} — *{item['sentiment']}*")
-            messages.append("\n".join(lines))
+            messages.append(_build_alert(strong_crypto, "🚨 *Breaking Crypto News*"))
 
         if user_data.get("stock_alerts", True) and strong_stock:
-            lines = ["🚨 *NGX Stock Sentiment Alert*\n"]
-            for item in strong_stock[:3]:
-                lines.append(f"{item['emoji']} {item['title']} — *{item['sentiment']}*")
-            messages.append("\n".join(lines))
+            messages.append(_build_alert(strong_stock, "🚨 *Nigeria Market Alert*"))
+
+        if strong_global:
+            messages.append(_build_alert(strong_global, "🌍 *Global Market News*"))
 
         for msg in messages:
             try:
-                await app.bot.send_message(chat_id=int(uid), text=msg, parse_mode="Markdown")
+                await app.bot.send_message(
+                    chat_id=int(uid),
+                    text=msg,
+                    parse_mode="Markdown",
+                    disable_web_page_preview=True,
+                )
             except Exception as e:
                 logger.error(f"Alert send error for {uid}: {e}")
 
