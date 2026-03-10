@@ -52,6 +52,18 @@ async def news_global_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     await query.message.reply_text(text, parse_mode="Markdown", disable_web_page_preview=True)
 
 
+async def watchlist_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg = update.message
+    await msg.reply_text("⏳ Scanning the market for what to look out for...")
+    try:
+        from bot.utils.news_sentiment_analysis import fetch_watchlist_opportunities, format_watchlist_message
+        data = fetch_watchlist_opportunities()
+        text = format_watchlist_message(data)
+        await msg.reply_text(text, parse_mode="Markdown", disable_web_page_preview=True)
+    except Exception as e:
+        await msg.reply_text(f"⚠️ Could not fetch watchlist at this time. Try again shortly.")
+
+
 async def _send_all_news(msg):
     await msg.reply_text(
         "📰 *Market News & Sentiment*\n\nChoose a category:",

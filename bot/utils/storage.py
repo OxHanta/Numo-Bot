@@ -1,7 +1,7 @@
 import json
 import os
 from datetime import datetime
-from bot.config import DB_FILE, INVESTMENTS_FILE, NGX_HISTORY_FILE
+from bot.config import DB_FILE, INVESTMENTS_FILE, NGX_HISTORY_FILE, SEEN_HEADLINES_FILE
 
 
 def load_json(filepath: str) -> dict:
@@ -32,6 +32,7 @@ def get_user(user_id: int) -> dict:
             "sentiment_alerts": True,
             "technical_alerts": True,
             "ml_alerts": True,
+            "watchlist_alerts": True,
             "joined": datetime.utcnow().isoformat(),
             "last_update": None,
         }
@@ -121,3 +122,24 @@ def edit_investment(user_id: int, index: int, updates: dict) -> bool:
         save_json(INVESTMENTS_FILE, data)
         return True
     return False
+
+
+def get_seen_headlines(user_id: int) -> set:
+    data = load_json(SEEN_HEADLINES_FILE)
+    return set(data.get(str(user_id), {}).get("headlines", []))
+
+
+def add_seen_headlines(user_id: int, headlines: list):
+    data = load_json(SEEN_HEADLINES_FILE)
+    uid = str(user_id)
+    today = datetime.utcnow().strftime("%Y-%m-%d")
+    if uid not in data:
+        data[uid] = {"headlines": [], "last_cleared": today}
+    last_cleared = data[uid].get("last_cleared", today)
+    days_since = (datetime.utcnow() - datetime.strptime(last_cleared, "%Y-%m-%d")).days
+    if days_since >= 7:
+        data[uid] = {"headlines": [], "last_cleared": today}
+    existing = set(data[uid]["headlines"])
+    existing.update(headlines)
+    data[uid]["headlines"] = list(existing)[-500:]
+    save_json(SEEN_HEADLINES_FILE, data)

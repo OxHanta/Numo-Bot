@@ -9,6 +9,7 @@ DB_FILE = "bot/data/users.json"
 INVESTMENTS_FILE = "bot/data/user_investments.json"
 KNOWLEDGE_FILE = "bot/data/knowledge_base.json"
 NGX_HISTORY_FILE = "bot/data/ngx_price_history.json"
+SEEN_HEADLINES_FILE = "bot/data/seen_headlines.json"
 
 INVESTMENT_UPDATE_INTERVAL_DAYS = 3
 ALERT_CHECK_INTERVAL_HOURS = 6

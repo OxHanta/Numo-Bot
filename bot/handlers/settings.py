@@ -18,6 +18,7 @@ def settings_keyboard(user: dict) -> InlineKeyboardMarkup:
             InlineKeyboardButton(f"Technical: {toggle_label('technical_alerts')}", callback_data="toggle_technical_alerts"),
         ],
         [InlineKeyboardButton(f"ML Predictions: {toggle_label('ml_alerts')}", callback_data="toggle_ml_alerts")],
+        [InlineKeyboardButton(f"📋 Watchlist Alerts: {toggle_label('watchlist_alerts')}", callback_data="toggle_watchlist_alerts")],
         [InlineKeyboardButton("🔙 Back to Menu", callback_data="back_to_menu")],
     ]
     return InlineKeyboardMarkup(keyboard)

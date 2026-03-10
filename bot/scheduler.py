@@ -1,9 +1,15 @@
 import logging
 from datetime import datetime, timedelta
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from bot.utils.storage import get_all_users, get_investments, update_last_ping, record_ngx_prices
+from bot.utils.storage import (
+    get_all_users, get_investments, update_last_ping,
+    record_ngx_prices, get_seen_headlines, add_seen_headlines,
+)
 from bot.utils.market_data import fetch_current_price, fetch_ngx_price_list, COINGECKO_PRICE
-from bot.utils.news_sentiment_analysis import fetch_crypto_news, fetch_nigeria_stock_news, fetch_global_market_news, format_news_summary
+from bot.utils.news_sentiment_analysis import (
+    fetch_symbol_news, fetch_watchlist_opportunities,
+    format_watchlist_message, _is_important, DYOR,
+)
 import requests as _requests
 
 logger = logging.getLogger(__name__)
@@ -153,48 +159,62 @@ async def send_portfolio_updates(app):
 async def send_market_alerts(app):
     users = get_all_users()
 
-    crypto_news = fetch_crypto_news(top_n=10)
-    stock_news = fetch_nigeria_stock_news(top_n=10)
-    global_news = fetch_global_market_news(top_n=8)
-
-    strong_crypto = [n for n in crypto_news if abs(n.get("score", 0)) > 0.3]
-    strong_stock = [n for n in stock_news if abs(n.get("score", 0)) > 0.3]
-    strong_global = [n for n in global_news if abs(n.get("score", 0)) > 0.3]
-
-    def _build_alert(items, header, top=3):
-        lines = [f"{header}\n"]
-        for item in items[:top]:
-            link = item.get("link", "")
-            source = item.get("source", "")
-            title = item["title"]
-            sentiment = item.get("sentiment", "NEUTRAL")
-            emoji = item.get("emoji", "⚪")
-            source_tag = f" _{source}_" if source else ""
-            if link:
-                lines.append(f"{emoji} [{title}]({link}){source_tag}")
-            else:
-                lines.append(f"{emoji} {title}{source_tag}")
-            if sentiment != "NEUTRAL":
-                lines[-1] += f" — *{sentiment}*"
-        return "\n".join(lines)
-
     for uid, user_data in users.items():
         if not user_data.get("alerts_enabled", True):
             continue
         if not user_data.get("sentiment_alerts", True):
             continue
 
-        messages = []
-        if user_data.get("crypto_alerts", True) and strong_crypto:
-            messages.append(_build_alert(strong_crypto, "🚨 *Breaking Crypto News*"))
+        investments = get_investments(int(uid))
+        if not investments:
+            continue
 
-        if user_data.get("stock_alerts", True) and strong_stock:
-            messages.append(_build_alert(strong_stock, "🚨 *Nigeria Market Alert*"))
+        seen = get_seen_headlines(int(uid))
+        alert_lines = []
+        new_headlines = []
 
-        if strong_global:
-            messages.append(_build_alert(strong_global, "🌍 *Global Market News*"))
+        for inv in investments:
+            symbol = inv["symbol"]
+            asset_type = inv.get("asset_type", "crypto")
 
-        for msg in messages:
+            if asset_type == "stock" and not user_data.get("stock_alerts", True):
+                continue
+            if asset_type == "crypto" and not user_data.get("crypto_alerts", True):
+                continue
+
+            try:
+                articles = fetch_symbol_news(symbol, top_n=5)
+            except Exception as e:
+                logger.warning(f"Symbol news fetch failed for {symbol}: {e}")
+                continue
+
+            fresh_important = [
+                a for a in articles
+                if a["title"] not in seen and _is_important(a)
+            ]
+
+            if not fresh_important:
+                continue
+
+            display = symbol.replace("-USD", "").replace(".LG", "").replace(".NGX", "")
+            alert_lines.append(f"📌 *{display}*")
+            for article in fresh_important[:2]:
+                link = article.get("link", "")
+                title = article["title"]
+                emoji = article.get("emoji", "⚪")
+                sentiment = article.get("sentiment", "NEUTRAL")
+                source = article.get("source", "")
+                entry = f"{emoji} [{title}]({link})" if link else f"{emoji} {title}"
+                if sentiment != "NEUTRAL":
+                    entry += f" — *{sentiment}*"
+                if source:
+                    entry += f"\n   _{source}_"
+                alert_lines.append(entry)
+                new_headlines.append(title)
+
+        if alert_lines:
+            header = "🚨 *Breaking News — Your Holdings*\n"
+            msg = header + "\n\n".join(alert_lines)
             try:
                 await app.bot.send_message(
                     chat_id=int(uid),
@@ -202,8 +222,45 @@ async def send_market_alerts(app):
                     parse_mode="Markdown",
                     disable_web_page_preview=True,
                 )
+                add_seen_headlines(int(uid), new_headlines)
+                logger.info(f"Sent symbol news alert to {uid} ({len(new_headlines)} headlines)")
             except Exception as e:
                 logger.error(f"Alert send error for {uid}: {e}")
+
+
+async def send_watchlist_alerts(app):
+    users = get_all_users()
+
+    try:
+        data = fetch_watchlist_opportunities()
+        msg = format_watchlist_message(data)
+    except Exception as e:
+        logger.error(f"Watchlist fetch failed: {e}")
+        return
+
+    has_content = (
+        data.get("trending_crypto") or
+        data.get("crypto_picks") or
+        data.get("nigeria_picks")
+    )
+    if not has_content:
+        return
+
+    for uid, user_data in users.items():
+        if not user_data.get("alerts_enabled", True):
+            continue
+        if not user_data.get("watchlist_alerts", True):
+            continue
+        try:
+            await app.bot.send_message(
+                chat_id=int(uid),
+                text=msg,
+                parse_mode="Markdown",
+                disable_web_page_preview=True,
+            )
+            logger.info(f"Sent watchlist alert to {uid}")
+        except Exception as e:
+            logger.error(f"Watchlist alert send error for {uid}: {e}")
 
 
 def setup_scheduler(app) -> AsyncIOScheduler:
@@ -223,6 +280,14 @@ def setup_scheduler(app) -> AsyncIOScheduler:
         hours=6,
         args=[app],
         id="market_alerts",
+    )
+
+    scheduler.add_job(
+        send_watchlist_alerts,
+        "interval",
+        hours=12,
+        args=[app],
+        id="watchlist_alerts",
     )
 
     scheduler.add_job(

@@ -15,7 +15,7 @@ from telegram.ext import (
 from bot.config import TELEGRAM_BOT_TOKEN
 from bot.handlers.start import start_handler, help_handler, about_handler, disclaimer_handler
 from bot.handlers.prices import prices_handler, lookup_command_handler
-from bot.handlers.news import news_handler
+from bot.handlers.news import news_handler, watchlist_handler
 from bot.handlers.analysis import ta_command_handler, ml_command_handler
 from bot.handlers.portfolio import (
     portfolio_handler,
@@ -61,6 +61,7 @@ BOT_COMMANDS = [
     BotCommand("lookup", "Look up any asset price (crypto, stocks, tokens)"),
     BotCommand("prices", "Live crypto & NGX stock prices"),
     BotCommand("news", "Market news with sentiment analysis"),
+    BotCommand("watchlist", "Market scanner — stocks & crypto to look out for"),
     BotCommand("ta", "Technical analysis — /ta BTC or /ta DANGCEM"),
     BotCommand("predict", "ML price trend prediction — /predict ETH"),
     BotCommand("portfolio", "View my tracked investments"),
@@ -141,6 +142,7 @@ def main():
     app.add_handler(CommandHandler("prices", prices_handler))
     app.add_handler(CommandHandler("lookup", lookup_command_handler))
     app.add_handler(CommandHandler("news", news_handler))
+    app.add_handler(CommandHandler("watchlist", watchlist_handler))
     app.add_handler(CommandHandler("ta", ta_command_handler))
     app.add_handler(CommandHandler("predict", ml_command_handler))
     app.add_handler(CommandHandler("portfolio", portfolio_handler))
