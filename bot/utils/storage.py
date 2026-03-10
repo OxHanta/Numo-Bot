@@ -111,3 +111,13 @@ def get_ngx_history(symbol: str) -> list:
 
 def get_ngx_history_count(symbol: str) -> int:
     return len(get_ngx_history(symbol))
+
+
+def edit_investment(user_id: int, index: int, updates: dict) -> bool:
+    data = load_json(INVESTMENTS_FILE)
+    uid = str(user_id)
+    if uid in data and 0 <= index < len(data[uid]):
+        data[uid][index].update(updates)
+        save_json(INVESTMENTS_FILE, data)
+        return True
+    return False

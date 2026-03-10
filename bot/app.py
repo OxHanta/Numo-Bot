@@ -26,10 +26,21 @@ from bot.handlers.portfolio import (
     await_quantity,
     await_price,
     cancel_handler,
+    edit_inv_menu,
+    edit_select_callback,
+    edit_action_callback,
+    edit_addqty_handler,
+    edit_addprice_handler,
+    edit_setprice_handler,
     AWAIT_SYMBOL,
     AWAIT_TYPE,
     AWAIT_QTY,
     AWAIT_PRICE,
+    EDIT_SELECT,
+    EDIT_ACTION,
+    EDIT_ADDQTY,
+    EDIT_ADDPRICE,
+    EDIT_SETPRICE,
 )
 from bot.handlers.settings import settings_handler
 from bot.handlers.admin import admin_handler, admin_stats_handler, update_kb_handler, broadcast_handler
@@ -159,6 +170,29 @@ def main():
         allow_reentry=True,
     )
     app.add_handler(add_investment_conv)
+
+    edit_investment_conv = ConversationHandler(
+        entry_points=[
+            CallbackQueryHandler(edit_inv_menu, pattern="^edit_inv_menu$"),
+        ],
+        states={
+            EDIT_SELECT: [
+                CallbackQueryHandler(edit_select_callback, pattern="^edit_select_"),
+                CallbackQueryHandler(edit_select_callback, pattern="^edit_cancel$"),
+            ],
+            EDIT_ACTION: [
+                CallbackQueryHandler(edit_action_callback, pattern="^edit_action_"),
+                CallbackQueryHandler(edit_action_callback, pattern="^edit_cancel$"),
+            ],
+            EDIT_ADDQTY: [MessageHandler(filters.TEXT & ~filters.COMMAND, edit_addqty_handler)],
+            EDIT_ADDPRICE: [MessageHandler(filters.TEXT & ~filters.COMMAND, edit_addprice_handler)],
+            EDIT_SETPRICE: [MessageHandler(filters.TEXT & ~filters.COMMAND, edit_setprice_handler)],
+        },
+        fallbacks=[CommandHandler("cancel", cancel_handler)],
+        per_message=False,
+        allow_reentry=True,
+    )
+    app.add_handler(edit_investment_conv)
 
     app.add_handler(CallbackQueryHandler(button_router))
     app.add_error_handler(error_handler)

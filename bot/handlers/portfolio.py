@@ -1,6 +1,6 @@
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, ConversationHandler
-from bot.utils.storage import get_investments, add_investment, remove_investment
+from bot.utils.storage import get_investments, add_investment, remove_investment, edit_investment
 from bot.utils.market_data import (
     lookup_any_symbol,
     fetch_ngx_price_list,
@@ -8,6 +8,7 @@ from bot.utils.market_data import (
 )
 
 AWAIT_TYPE, AWAIT_SYMBOL, AWAIT_QTY, AWAIT_PRICE = range(4)
+EDIT_SELECT, EDIT_ACTION, EDIT_ADDQTY, EDIT_ADDPRICE, EDIT_SETPRICE = range(10, 15)
 
 TYPE_KEYBOARD = InlineKeyboardMarkup([
     [
@@ -172,6 +173,7 @@ def format_portfolio(investments: list) -> str:
             row = (
                 f"  {symbol}\n"
                 f"   Qty: {qty} | Buy: {currency}{buy_price:,.4f}\n"
+                f"   Invested: {currency}{invested:,.2f}\n"
                 f"   Now: {currency}{current_price:,.4f}\n"
                 f"{_pl_line(pnl, pnl_pct, currency)}"
             )
@@ -180,7 +182,7 @@ def format_portfolio(investments: list) -> str:
             row = (
                 f"  {symbol}\n"
                 f"   Qty: {qty} | Buy: {currency}{buy_price:,.4f}\n"
-                f"   Current: unavailable | Invested: {currency}{invested:,.4f}"
+                f"   Invested: {currency}{invested:,.2f} | Current: unavailable"
             )
 
         if asset_type == "crypto":
@@ -239,8 +241,11 @@ async def portfolio_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     keyboard = [
         [
             InlineKeyboardButton("➕ Add Investment", callback_data="add_inv"),
+            InlineKeyboardButton("✏️ Edit Investment", callback_data="edit_inv_menu"),
+        ],
+        [
             InlineKeyboardButton("➖ Remove Investment", callback_data="remove_inv_menu"),
-        ]
+        ],
     ]
     await msg.reply_text(text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(keyboard))
 
@@ -431,3 +436,174 @@ async def remove_inv_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         await query.message.reply_text("✅ Investment removed successfully.")
     else:
         await query.message.reply_text("⚠️ Could not find that investment.")
+
+
+async def edit_inv_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    user_id = query.from_user.id
+    investments = get_investments(user_id)
+    if not investments:
+        await query.message.reply_text("Your portfolio is empty. Nothing to edit.")
+        return ConversationHandler.END
+
+    buttons = []
+    for i, inv in enumerate(investments):
+        currency = "₦" if inv.get("asset_type") == "stock" else "$"
+        label = f"{i+1}. {inv['symbol']} — {inv['quantity']} units @ {currency}{inv['buy_price']:,.4f}"
+        buttons.append([InlineKeyboardButton(label, callback_data=f"edit_select_{i}")])
+    buttons.append([InlineKeyboardButton("❌ Cancel", callback_data="edit_cancel")])
+
+    await query.message.reply_text(
+        "✏️ *Edit Investment*\n\nWhich investment do you want to edit?",
+        parse_mode="Markdown",
+        reply_markup=InlineKeyboardMarkup(buttons),
+    )
+    return EDIT_SELECT
+
+
+async def edit_select_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+
+    if query.data == "edit_cancel":
+        await query.message.reply_text("❌ Cancelled.")
+        return ConversationHandler.END
+
+    index = int(query.data.replace("edit_select_", ""))
+    user_id = query.from_user.id
+    investments = get_investments(user_id)
+    inv = investments[index]
+    currency = "₦" if inv.get("asset_type") == "stock" else "$"
+
+    context.user_data["edit_index"] = index
+    context.user_data["edit_inv"] = inv
+    context.user_data["edit_currency"] = currency
+
+    buttons = [
+        [InlineKeyboardButton("➕ Add More Units", callback_data="edit_action_addunits")],
+        [InlineKeyboardButton("📝 Update Avg Buy Price", callback_data="edit_action_setprice")],
+        [InlineKeyboardButton("❌ Cancel", callback_data="edit_cancel")],
+    ]
+    await query.message.reply_text(
+        f"✏️ *Editing {inv['symbol']}*\n"
+        f"Current: {inv['quantity']} units @ {currency}{inv['buy_price']:,.4f}\n\n"
+        "What would you like to do?",
+        parse_mode="Markdown",
+        reply_markup=InlineKeyboardMarkup(buttons),
+    )
+    return EDIT_ACTION
+
+
+async def edit_action_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+
+    if query.data == "edit_cancel":
+        await query.message.reply_text("❌ Cancelled.")
+        return ConversationHandler.END
+
+    inv = context.user_data.get("edit_inv", {})
+    currency = context.user_data.get("edit_currency", "$")
+
+    if query.data == "edit_action_addunits":
+        context.user_data["edit_action"] = "addunits"
+        await query.message.reply_text(
+            f"➕ *Add More Units to {inv['symbol']}*\n\n"
+            f"Current holding: *{inv['quantity']} units* @ {currency}{inv['buy_price']:,.4f}\n\n"
+            "How many *additional units* did you buy?\n"
+            "Example: `0.5`, `100`, `1000`",
+            parse_mode="Markdown",
+        )
+        return EDIT_ADDQTY
+
+    if query.data == "edit_action_setprice":
+        context.user_data["edit_action"] = "setprice"
+        await query.message.reply_text(
+            f"📝 *Update Buy Price for {inv['symbol']}*\n\n"
+            f"Current avg buy price: {currency}{inv['buy_price']:,.4f}\n\n"
+            f"Enter your new average buy price ({currency}):\n"
+            f"Example: `{inv['buy_price']:,.2f}`",
+            parse_mode="Markdown",
+        )
+        return EDIT_SETPRICE
+
+    return EDIT_ACTION
+
+
+async def edit_addqty_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    try:
+        new_qty = float(update.message.text.strip().replace(",", ""))
+        if new_qty <= 0:
+            raise ValueError
+        context.user_data["edit_new_qty"] = new_qty
+    except ValueError:
+        await update.message.reply_text("⚠️ Please enter a valid positive number. Example: `0.5` or `100`", parse_mode="Markdown")
+        return EDIT_ADDQTY
+
+    inv = context.user_data.get("edit_inv", {})
+    currency = context.user_data.get("edit_currency", "$")
+    await update.message.reply_text(
+        f"At what price did you buy the additional *{new_qty}* units? ({currency})\n"
+        f"Example: `{inv.get('buy_price', 0):,.2f}`",
+        parse_mode="Markdown",
+    )
+    return EDIT_ADDPRICE
+
+
+async def edit_addprice_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    try:
+        new_price = float(update.message.text.strip().replace(",", ""))
+        if new_price <= 0:
+            raise ValueError
+    except ValueError:
+        await update.message.reply_text("⚠️ Please enter a valid positive price.", parse_mode="Markdown")
+        return EDIT_ADDPRICE
+
+    user_id = update.effective_user.id
+    index = context.user_data["edit_index"]
+    inv = context.user_data["edit_inv"]
+    new_qty = context.user_data["edit_new_qty"]
+    currency = context.user_data.get("edit_currency", "$")
+
+    old_qty = inv["quantity"]
+    old_price = inv["buy_price"]
+    total_qty = old_qty + new_qty
+    avg_price = (old_qty * old_price + new_qty * new_price) / total_qty
+
+    edit_investment(user_id, index, {"quantity": total_qty, "buy_price": round(avg_price, 8)})
+
+    await update.message.reply_text(
+        f"✅ *{inv['symbol']} Updated*\n\n"
+        f"Added: {new_qty} units @ {currency}{new_price:,.4f}\n"
+        f"New total: *{total_qty} units*\n"
+        f"New avg buy price: *{currency}{avg_price:,.4f}*\n\n"
+        "Use /portfolio to view your updated holdings.",
+        parse_mode="Markdown",
+    )
+    return ConversationHandler.END
+
+
+async def edit_setprice_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    try:
+        new_price = float(update.message.text.strip().replace(",", ""))
+        if new_price <= 0:
+            raise ValueError
+    except ValueError:
+        await update.message.reply_text("⚠️ Please enter a valid positive price.", parse_mode="Markdown")
+        return EDIT_SETPRICE
+
+    user_id = update.effective_user.id
+    index = context.user_data["edit_index"]
+    inv = context.user_data["edit_inv"]
+    currency = context.user_data.get("edit_currency", "$")
+
+    edit_investment(user_id, index, {"buy_price": round(new_price, 8)})
+
+    await update.message.reply_text(
+        f"✅ *{inv['symbol']} Updated*\n\n"
+        f"New avg buy price: *{currency}{new_price:,.4f}*\n\n"
+        "Use /portfolio to view your updated holdings.",
+        parse_mode="Markdown",
+    )
+    return ConversationHandler.END

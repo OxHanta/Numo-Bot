@@ -62,10 +62,13 @@ def build_portfolio_update_message(user_id: int) -> str:
             pnl_pct = ((current - buy_price) / buy_price) * 100 if buy_price else 0
             sign = "+" if pnl_pct >= 0 else ""
             emoji = "🟢" if pnl_pct >= 0 else "🔴"
-            row = f"  {emoji} *{symbol}*: {currency}{current:,.4f} ({sign}{pnl_pct:.1f}%)"
             current_val = qty * current
+            row = (
+                f"  {emoji} *{symbol}*: {currency}{current:,.4f} ({sign}{pnl_pct:.1f}%)\n"
+                f"     Invested: {currency}{invested:,.2f} | Now: {currency}{current_val:,.2f}"
+            )
         else:
-            row = f"  ⚪ *{symbol}*: unavailable"
+            row = f"  ⚪ *{symbol}*: unavailable | Invested: {currency}{invested:,.2f}"
             current_val = 0.0
 
         if asset_type == "crypto":
