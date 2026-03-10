@@ -35,15 +35,15 @@ async def start_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     get_user(user.id)
 
     await update.message.reply_text(
-        f"👋 Welcome to *WealthPulse*, {user.first_name}!\n\n"
-        "I'm your go-to bot for staying ahead in crypto and stock markets. Get real-time alerts based on:\n"
-        "• News sentiment analysis\n"
-        "• Technical indicators\n"
-        "• ML-driven insights\n\n"
-        "Track your investments — add them once, and I'll ping you every 3 days with updates.\n\n"
-        "Use /menu to explore commands, set preferences, view news, or check technicals.\n\n"
-        "⚠️ *Important:* This is NOT investment advice. Crypto & stocks involve high risk — use at your own discretion.\n\n"
-        "Choose an option below 👇",
+        f"👋 Hey, welcome to *Numo* — your real-time market intelligence companion.\n\n"
+        "Here's what I can do for you:\n"
+        "📈 *Market Alerts* — Real-time price movements & breakouts\n"
+        "🧠 *Sentiment Analysis* — Know what the market is feeling\n"
+        "🔧 *Technical Signals* — Key indicators & chart patterns\n"
+        "📰 *News Feed* — Breaking crypto & stock news\n"
+        "💼 *Portfolio Updates* — Track your holdings instantly\n\n"
+        "To get started, choose an option below or type /help to see all commands.\n\n"
+        "The market never sleeps and neither does Numo 🚀",
         parse_mode="Markdown",
         reply_markup=InlineKeyboardMarkup(MAIN_KEYBOARD),
     )

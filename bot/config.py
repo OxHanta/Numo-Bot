@@ -28,15 +28,8 @@ DISCLAIMER = (
 )
 
 ABOUT = (
-    "WealthPulse\n\n"
-    "WealthPulse delivers timely, data-driven alerts and updates for cryptocurrency and stock markets.\n\n"
-    "Features:\n"
-    "• News sentiment analysis & key updates\n"
-    "• Technical indicators & ML-powered signals\n"
-    "• Personalized investment tracking with periodic performance pings\n"
-    "• Customizable alert preferences\n"
-    "• Manual admin updates for fresh data\n\n"
-    "Important: This bot provides information and alerts only — not financial or investment advice. "
-    "Always do your own research and consider the high risks of trading crypto and stocks. "
-    "Past performance is no guarantee of future results."
+    "Numo is your personal market intelligence bot. Get real-time alerts on crypto and stocks, "
+    "track market sentiment, monitor technicals, stay ahead of breaking news, and keep tabs on "
+    "your portfolio — all in one place. Whether you're a seasoned trader or just getting started, "
+    "Numo turns market noise into clear, actionable signals. Stay informed. Stay ahead."
 )
