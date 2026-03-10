@@ -216,14 +216,27 @@ async def ta_symbol_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     query = update.callback_query
     await query.answer()
     symbol = query.data.replace("ta_", "")
-    display = symbol.replace("-USD", "").replace(".LG", "")
+    display = symbol.replace("-USD", "").replace(".LG", "").replace(".NGX", "")
     await query.message.reply_text(f"⏳ Analysing *{display}*...", parse_mode="Markdown")
     prices = fetch_prices_for_symbol(symbol)
-    if not prices:
-        await query.message.reply_text(
-            f"⚠️ Not enough historical data for `{display}`. Try using `/ta {display}` directly.",
-            parse_mode="Markdown",
-        )
+    if len(prices) < NGX_MIN_POINTS:
+        count, needed = ngx_data_status(symbol)
+        is_ngx = symbol.endswith(".NGX") or symbol.endswith(".LG")
+        if is_ngx or count > 0:
+            days_left = needed - count
+            await query.message.reply_text(
+                f"📅 *Building price history for {display}*\n\n"
+                f"Collected: *{count}/{needed}* daily data points.\n"
+                f"Need {days_left} more trading day(s) before TA is available.\n\n"
+                "_The bot records NGX prices daily at 6 PM Lagos time. Check back tomorrow!_",
+                parse_mode="Markdown",
+            )
+        else:
+            await query.message.reply_text(
+                f"⚠️ Not enough historical data for `{display}`.\n"
+                f"Try `/ta {display}` or a major symbol like BTC, ETH, AAPL.",
+                parse_mode="Markdown",
+            )
         return
     result = full_technical_analysis(prices, symbol)
     await query.message.reply_text(build_ta_text(result), parse_mode="Markdown")
@@ -233,14 +246,27 @@ async def ml_symbol_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     query = update.callback_query
     await query.answer()
     symbol = query.data.replace("ml_", "")
-    display = symbol.replace("-USD", "").replace(".LG", "")
+    display = symbol.replace("-USD", "").replace(".LG", "").replace(".NGX", "")
     await query.message.reply_text(f"⏳ Running ML prediction for *{display}*...", parse_mode="Markdown")
     prices = fetch_prices_for_symbol(symbol)
-    if not prices:
-        await query.message.reply_text(
-            f"⚠️ Not enough historical data for `{display}`. Try `/predict {display}`.",
-            parse_mode="Markdown",
-        )
+    if len(prices) < NGX_MIN_POINTS:
+        count, needed = ngx_data_status(symbol)
+        is_ngx = symbol.endswith(".NGX") or symbol.endswith(".LG")
+        if is_ngx or count > 0:
+            days_left = needed - count
+            await query.message.reply_text(
+                f"📅 *Building price history for {display}*\n\n"
+                f"Collected: *{count}/{needed}* daily data points.\n"
+                f"Need {days_left} more trading day(s) before ML prediction is available.\n\n"
+                "_The bot records NGX prices daily at 6 PM Lagos time. Check back tomorrow!_",
+                parse_mode="Markdown",
+            )
+        else:
+            await query.message.reply_text(
+                f"⚠️ Not enough historical data for `{display}`.\n"
+                f"Try `/predict {display}` or a major symbol like BTC, ETH, AAPL.",
+                parse_mode="Markdown",
+            )
         return
     result = predict_trend(prices)
     await query.message.reply_text(build_ml_text(symbol, result), parse_mode="Markdown")
