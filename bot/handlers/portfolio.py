@@ -174,7 +174,6 @@ def format_portfolio(investments: list) -> str:
                 f"  {symbol}\n"
                 f"   Qty: {qty} | Buy: {currency}{buy_price:,.4f}\n"
                 f"   Invested: {currency}{invested:,.2f}\n"
-                f"   Now: {currency}{current_price:,.4f}\n"
                 f"{_pl_line(pnl, pnl_pct, currency)}"
             )
         else:
