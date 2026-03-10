@@ -96,6 +96,52 @@ async def validate_symbol(symbol: str, asset_type: str) -> dict:
     return {"valid": False, "error": "Unknown asset type."}
 
 
+def _fetch_current_price(inv: dict):
+    asset_type = inv.get("asset_type", "crypto")
+    symbol = inv["symbol"]
+    coin_id = inv.get("coin_id", "")
+
+    if asset_type == "stock":
+        return lookup_any_symbol(symbol).get("price")
+
+    if asset_type == "crypto":
+        if coin_id:
+            from bot.utils.market_data import COINGECKO_PRICE
+            import requests
+            try:
+                r = requests.get(COINGECKO_PRICE.format(coin_id), timeout=8)
+                pdata = r.json().get(coin_id, {})
+                usd = pdata.get("usd")
+                if usd:
+                    return float(usd)
+            except Exception:
+                pass
+        return lookup_any_symbol(symbol + "-USD").get("price")
+
+    return lookup_any_symbol(symbol).get("price")
+
+
+def _pl_line(pnl: float, pnl_pct: float, currency: str) -> str:
+    emoji = "🟢" if pnl >= 0 else "🔴"
+    sign = "+" if pnl >= 0 else ""
+    return f"   P/L: {emoji} {sign}{currency}{pnl:,.4f} ({sign}{pnl_pct:.1f}%)"
+
+
+def _section_summary(label: str, invested: float, current: float, currency: str) -> str:
+    if not invested:
+        return ""
+    pnl = current - invested
+    pnl_pct = (pnl / invested) * 100
+    sign = "+" if pnl >= 0 else ""
+    emoji = "🟢" if pnl >= 0 else "🔴"
+    return (
+        f"📌 *{label} Summary*\n"
+        f"   Invested: {currency}{invested:,.2f}\n"
+        f"   Current:  {currency}{current:,.2f}\n"
+        f"   P/L: {emoji} {sign}{currency}{pnl:,.2f} ({sign}{pnl_pct:.1f}%)"
+    )
+
+
 def format_portfolio(investments: list) -> str:
     if not investments:
         return (
@@ -103,80 +149,77 @@ def format_portfolio(investments: list) -> str:
             "Use /add\\_investment to start tracking your investments."
         )
 
-    lines = ["💼 *Your Portfolio*\n"]
-    total_invested_usd = 0.0
-    total_current_usd = 0.0
+    crypto_lines, stock_lines, global_lines = [], [], []
+    crypto_inv = crypto_cur = 0.0
+    stock_inv = stock_cur = 0.0
+    global_inv = global_cur = 0.0
 
-    for i, inv in enumerate(investments):
+    crypto_idx = stock_idx = global_idx = 1
+
+    for inv in investments:
         symbol = inv["symbol"]
         qty = inv["quantity"]
         buy_price = inv["buy_price"]
         asset_type = inv.get("asset_type", "crypto")
-        coin_id = inv.get("coin_id", "")
-
-        if asset_type == "stock":
-            current_data = lookup_any_symbol(symbol)
-            currency = "₦"
-            is_ngn = True
-        elif asset_type == "crypto":
-            if coin_id:
-                from bot.utils.market_data import COINGECKO_PRICE
-                import requests
-                try:
-                    r = requests.get(COINGECKO_PRICE.format(coin_id), timeout=8)
-                    pdata = r.json().get(coin_id, {})
-                    usd = pdata.get("usd")
-                    current_data = {"price": float(usd)} if usd else {}
-                except Exception:
-                    current_data = lookup_any_symbol(symbol + "-USD")
-            else:
-                current_data = lookup_any_symbol(symbol + "-USD")
-            currency = "$"
-            is_ngn = False
-        else:
-            current_data = lookup_any_symbol(symbol)
-            currency = "$"
-            is_ngn = False
-
-        current_price = current_data.get("price")
+        currency = "₦" if asset_type == "stock" else "$"
         invested = qty * buy_price
-
-        if not is_ngn:
-            total_invested_usd += invested
+        current_price = _fetch_current_price(inv)
 
         if current_price:
             current_val = qty * current_price
-            if not is_ngn:
-                total_current_usd += current_val
             pnl = current_val - invested
             pnl_pct = (pnl / invested) * 100 if invested else 0
-            pnl_emoji = "🟢" if pnl >= 0 else "🔴"
-            sign = "+" if pnl >= 0 else ""
-            lines.append(
-                f"{i+1}. *{symbol}* ({asset_type.upper()})\n"
+            row = (
+                f"  {symbol}\n"
                 f"   Qty: {qty} | Buy: {currency}{buy_price:,.4f}\n"
-                f"   Current: {currency}{current_price:,.4f}\n"
-                f"   P/L: {pnl_emoji} {sign}{currency}{pnl:,.4f} ({sign}{pnl_pct:.1f}%)"
+                f"   Now: {currency}{current_price:,.4f}\n"
+                f"{_pl_line(pnl, pnl_pct, currency)}"
             )
         else:
-            lines.append(
-                f"{i+1}. *{symbol}* ({asset_type.upper()})\n"
+            current_val = 0.0
+            row = (
+                f"  {symbol}\n"
                 f"   Qty: {qty} | Buy: {currency}{buy_price:,.4f}\n"
-                f"   Current price: unavailable\n"
-                f"   Invested: {currency}{invested:,.4f}"
+                f"   Current: unavailable | Invested: {currency}{invested:,.4f}"
             )
 
-    if total_invested_usd:
-        lines.append(f"\n*Total Crypto/Global Invested:* ${total_invested_usd:,.2f}")
-    if total_current_usd:
-        total_pnl = total_current_usd - total_invested_usd
-        total_pnl_pct = (total_pnl / total_invested_usd) * 100 if total_invested_usd else 0
-        sign = "+" if total_pnl >= 0 else ""
-        emoji = "🟢" if total_pnl >= 0 else "🔴"
-        lines.append(f"*Current Value:* ${total_current_usd:,.2f}")
-        lines.append(f"*Total P/L:* {emoji} {sign}${total_pnl:,.2f} ({sign}{total_pnl_pct:.1f}%)")
+        if asset_type == "crypto":
+            crypto_lines.append(f"{crypto_idx}. *{symbol}*\n" + "\n".join(row.split("\n")[1:]))
+            crypto_idx += 1
+            crypto_inv += invested
+            crypto_cur += current_val
+        elif asset_type == "stock":
+            stock_lines.append(f"{stock_idx}. *{symbol}*\n" + "\n".join(row.split("\n")[1:]))
+            stock_idx += 1
+            stock_inv += invested
+            stock_cur += current_val
+        else:
+            global_lines.append(f"{global_idx}. *{symbol}*\n" + "\n".join(row.split("\n")[1:]))
+            global_idx += 1
+            global_inv += invested
+            global_cur += current_val
 
-    return "\n".join(lines)
+    sections = ["💼 *Your Portfolio*"]
+
+    if crypto_lines:
+        sections.append("\n₿ *Crypto Holdings*")
+        sections.extend(crypto_lines)
+        if crypto_inv:
+            sections.append(_section_summary("Crypto", crypto_inv, crypto_cur, "$"))
+
+    if stock_lines:
+        sections.append("\n🇳🇬 *NGX Stock Holdings*")
+        sections.extend(stock_lines)
+        if stock_inv:
+            sections.append(_section_summary("NGX Stocks", stock_inv, stock_cur, "₦"))
+
+    if global_lines:
+        sections.append("\n🌍 *Global Stock Holdings*")
+        sections.extend(global_lines)
+        if global_inv:
+            sections.append(_section_summary("Global Stocks", global_inv, global_cur, "$"))
+
+    return "\n".join(sections)
 
 
 async def portfolio_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):

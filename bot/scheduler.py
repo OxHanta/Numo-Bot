@@ -14,29 +14,82 @@ def build_portfolio_update_message(user_id: int) -> str:
         return None
 
     lines = ["📊 *3-Day Portfolio Update*\n"]
+
+    crypto_inv = crypto_cur = 0.0
+    stock_inv = stock_cur = 0.0
+    global_inv = global_cur = 0.0
+
+    crypto_rows, stock_rows, global_rows = [], [], []
+
     for inv in investments:
         symbol = inv["symbol"]
         asset_type = inv.get("asset_type", "crypto")
         qty = inv["quantity"]
         buy_price = inv["buy_price"]
+        coin_id = inv.get("coin_id", "")
+        currency = "₦" if asset_type == "stock" else "$"
+        invested = qty * buy_price
 
-        lookup = symbol + "-USD" if asset_type == "crypto" else symbol + ".LG"
-        data = fetch_current_price(lookup)
+        if asset_type == "stock":
+            data = fetch_current_price(symbol)
+        elif asset_type == "crypto":
+            data = fetch_current_price(symbol + "-USD") if not coin_id else fetch_current_price(symbol + "-USD")
+        else:
+            data = fetch_current_price(symbol)
+
         current = data.get("price")
-        currency = "$" if asset_type == "crypto" else "₦"
 
         if current:
-            pnl = (current - buy_price) * qty
-            pnl_pct = ((current - buy_price) / buy_price) * 100
+            pnl_pct = ((current - buy_price) / buy_price) * 100 if buy_price else 0
+            sign = "+" if pnl_pct >= 0 else ""
+            emoji = "🟢" if pnl_pct >= 0 else "🔴"
+            row = f"  {emoji} *{symbol}*: {currency}{current:,.4f} ({sign}{pnl_pct:.1f}%)"
+            current_val = qty * current
+        else:
+            row = f"  ⚪ *{symbol}*: unavailable"
+            current_val = 0.0
+
+        if asset_type == "crypto":
+            crypto_rows.append(row)
+            crypto_inv += invested
+            crypto_cur += current_val
+        elif asset_type == "stock":
+            stock_rows.append(row)
+            stock_inv += invested
+            stock_cur += current_val
+        else:
+            global_rows.append(row)
+            global_inv += invested
+            global_cur += current_val
+
+    if crypto_rows:
+        lines.append("₿ *Crypto*")
+        lines.extend(crypto_rows)
+        if crypto_inv:
+            pnl = crypto_cur - crypto_inv
             sign = "+" if pnl >= 0 else ""
             emoji = "🟢" if pnl >= 0 else "🔴"
-            lines.append(
-                f"{emoji} *{symbol}*: {currency}{current:,.4f} ({sign}{pnl_pct:.1f}%)"
-            )
-        else:
-            lines.append(f"⚪ *{symbol}*: price unavailable")
+            lines.append(f"  Total P/L: {emoji} {sign}${pnl:,.2f}\n")
 
-    lines.append("\n_Use /portfolio for full details._")
+    if stock_rows:
+        lines.append("🇳🇬 *NGX Stocks*")
+        lines.extend(stock_rows)
+        if stock_inv:
+            pnl = stock_cur - stock_inv
+            sign = "+" if pnl >= 0 else ""
+            emoji = "🟢" if pnl >= 0 else "🔴"
+            lines.append(f"  Total P/L: {emoji} {sign}₦{pnl:,.2f}\n")
+
+    if global_rows:
+        lines.append("🌍 *Global Stocks*")
+        lines.extend(global_rows)
+        if global_inv:
+            pnl = global_cur - global_inv
+            sign = "+" if pnl >= 0 else ""
+            emoji = "🟢" if pnl >= 0 else "🔴"
+            lines.append(f"  Total P/L: {emoji} {sign}${pnl:,.2f}\n")
+
+    lines.append("_Use /portfolio for full details._")
     return "\n".join(lines)
 
 
