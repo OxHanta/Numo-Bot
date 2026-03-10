@@ -22,21 +22,21 @@ CRYPTO_NEWS_SOURCES = [
 ]
 
 DISCLAIMER = (
-    "DISCLAIMER: This bot provides market analysis and alerts for informational purposes only. "
-    "It does NOT constitute financial advice. Crypto and stock investments carry significant risk, "
-    "including loss of principal. Always do your own research and consult a licensed financial "
-    "advisor before making investment decisions. Past performance is not indicative of future results."
+    "This bot provides information and alerts only — not financial or investment advice. "
+    "Always do your own research and consider the high risks of trading crypto and stocks. "
+    "Past performance is no guarantee of future results."
 )
 
 ABOUT = (
-    "CryptoNaija AlertBot\n\n"
-    "This bot monitors cryptocurrency and Nigeria Stock Exchange (NGX) markets to provide:\n"
-    "• Sentiment analysis on market news\n"
-    "• Technical analysis signals (RSI, MACD, Bollinger Bands)\n"
-    "• ML-based price trend predictions\n"
-    "• Portfolio tracking and 3-day update pings\n\n"
-    "Supported Markets:\n"
-    "• Crypto: BTC, ETH, BNB, ADA, SOL, XRP\n"
-    "• NGX Stocks: DANGCEM, GTCO, ZENITHBANK, MTN, AIRTELAFRI\n\n"
-    "Built with Python, NLTK, scikit-learn, and python-telegram-bot."
+    "WealthPulse\n\n"
+    "WealthPulse delivers timely, data-driven alerts and updates for cryptocurrency and stock markets.\n\n"
+    "Features:\n"
+    "• News sentiment analysis & key updates\n"
+    "• Technical indicators & ML-powered signals\n"
+    "• Personalized investment tracking with periodic performance pings\n"
+    "• Customizable alert preferences\n"
+    "• Manual admin updates for fresh data\n\n"
+    "Important: This bot provides information and alerts only — not financial or investment advice. "
+    "Always do your own research and consider the high risks of trading crypto and stocks. "
+    "Past performance is no guarantee of future results."
 )

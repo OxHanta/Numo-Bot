@@ -35,13 +35,14 @@ async def start_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     get_user(user.id)
 
     await update.message.reply_text(
-        f"👋 Welcome, *{user.first_name}*!\n\n"
-        "I'm *CryptoNaija AlertBot* — your market intelligence assistant.\n\n"
-        "• Crypto: BTC, ETH, BNB, ADA, SOL, XRP + *any token*\n"
-        "• NGX Stocks: DANGCEM, GTCO, ZENITHBANK, MTNN + *all listed stocks*\n"
-        "• Global Stocks: AAPL, TSLA, AMZN, NVDA + *any Yahoo Finance ticker*\n\n"
-        "Use *Look Up Any Symbol* to check any asset in the world.\n"
-        "I use NLP sentiment, ML trend prediction & technical analysis.\n\n"
+        f"👋 Welcome to *WealthPulse*, {user.first_name}!\n\n"
+        "I'm your go-to bot for staying ahead in crypto and stock markets. Get real-time alerts based on:\n"
+        "• News sentiment analysis\n"
+        "• Technical indicators\n"
+        "• ML-driven insights\n\n"
+        "Track your investments — add them once, and I'll ping you every 3 days with updates.\n\n"
+        "Use /menu to explore commands, set preferences, view news, or check technicals.\n\n"
+        "⚠️ *Important:* This is NOT investment advice. Crypto & stocks involve high risk — use at your own discretion.\n\n"
         "Choose an option below 👇",
         parse_mode="Markdown",
         reply_markup=InlineKeyboardMarkup(MAIN_KEYBOARD),
