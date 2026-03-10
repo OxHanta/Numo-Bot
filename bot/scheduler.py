@@ -2,10 +2,37 @@ import logging
 from datetime import datetime, timedelta
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from bot.utils.storage import get_all_users, get_investments, update_last_ping, record_ngx_prices
-from bot.utils.market_data import fetch_current_price, fetch_ngx_price_list
+from bot.utils.market_data import fetch_current_price, fetch_ngx_price_list, COINGECKO_PRICE
 from bot.utils.news_sentiment_analysis import fetch_crypto_news, fetch_nigeria_stock_news, format_news_summary
+import requests as _requests
 
 logger = logging.getLogger(__name__)
+
+
+def _get_price_for_inv(inv: dict):
+    asset_type = inv.get("asset_type", "crypto")
+    symbol = inv["symbol"]
+    coin_id = inv.get("coin_id", "")
+
+    if asset_type == "stock":
+        prices = fetch_ngx_price_list()
+        return prices.get(symbol.upper())
+
+    if asset_type == "crypto":
+        if coin_id:
+            try:
+                r = _requests.get(COINGECKO_PRICE.format(coin_id), timeout=8)
+                pdata = r.json().get(coin_id, {})
+                usd = pdata.get("usd")
+                if usd:
+                    return float(usd)
+            except Exception:
+                pass
+        data = fetch_current_price(symbol + "-USD")
+        return data.get("price")
+
+    data = fetch_current_price(symbol)
+    return data.get("price")
 
 
 def build_portfolio_update_message(user_id: int) -> str:
@@ -26,18 +53,10 @@ def build_portfolio_update_message(user_id: int) -> str:
         asset_type = inv.get("asset_type", "crypto")
         qty = inv["quantity"]
         buy_price = inv["buy_price"]
-        coin_id = inv.get("coin_id", "")
         currency = "₦" if asset_type == "stock" else "$"
         invested = qty * buy_price
 
-        if asset_type == "stock":
-            data = fetch_current_price(symbol)
-        elif asset_type == "crypto":
-            data = fetch_current_price(symbol + "-USD") if not coin_id else fetch_current_price(symbol + "-USD")
-        else:
-            data = fetch_current_price(symbol)
-
-        current = data.get("price")
+        current = _get_price_for_inv(inv)
 
         if current:
             pnl_pct = ((current - buy_price) / buy_price) * 100 if buy_price else 0
