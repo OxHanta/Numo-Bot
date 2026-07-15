@@ -1,4 +1,5 @@
 import logging
+import os
 import traceback
 import threading
 from flask import Flask
@@ -108,7 +109,7 @@ def run_health_server():
 
     @server.route("/")
     def health():
-        return "CryptoNaija AlertBot is running.", 200
+        return "Numo Bot is running.", 200
 
     @server.route("/health")
     def ping():
@@ -116,7 +117,8 @@ def run_health_server():
 
     log = logging.getLogger("werkzeug")
     log.setLevel(logging.ERROR)
-    server.run(host="0.0.0.0", port=5000, use_reloader=False)
+    port = int(os.environ.get("PORT", 5000))
+    server.run(host="0.0.0.0", port=port, use_reloader=False)
 
 
 def main():
